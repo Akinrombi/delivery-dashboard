@@ -486,7 +486,7 @@
       .zz-ops-table th{color:var(--muted,#64748b)}
       .zz-ops-field{height:48px;max-width:100%;padding:0 11px;border:1px solid var(--border,#dbe3e8);border-radius:10px;background:var(--card,#fff);color:var(--text,#111)}
       .zz-menu-description{font-size:12px;color:var(--muted,#64748b);margin:7px 0 10px;line-height:1.5}
-      .zz-menu-photo{width:100%;height:140px;object-fit:cover;border-radius:12px;margin-bottom:10px;background:#f1f5f9}
+      .zz-menu-photo{display:block;width:100%;max-width:100%;min-width:0;height:140px;object-fit:cover;object-position:center;overflow:hidden;flex:none;aspect-ratio:16/10;border-radius:12px;margin:0 0 10px;background:#f1f5f9}
       .zz-help-fab{position:fixed;right:16px;bottom:82px;z-index:60;border:0;border-radius:999px;background:#10a56b;color:#fff;min-height:52px;padding:0 18px;font-weight:900;box-shadow:0 8px 24px #0002}
       .zz-modal{position:fixed;inset:0;z-index:1000;background:#0008;display:flex;align-items:center;justify-content:center;padding:16px}
       .zz-modal[hidden]{display:none!important;visibility:hidden!important;pointer-events:none!important}
