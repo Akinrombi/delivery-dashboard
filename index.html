@@ -1556,7 +1556,7 @@ textarea.form-control{
 
             <div class="form-group" style="padding:14px;border:1px solid var(--border,#e5e7eb);border-radius:12px;margin-bottom:16px;">
               <label class="form-label">Store logo / picture</label>
-              <div id="restaurantLogoPreview" style="width:112px;height:112px;border-radius:16px;overflow:hidden;background:var(--surface,#f8faf9);display:flex;align-items:center;justify-content:center;margin:8px 0 12px;border:1px solid var(--border,#e5e7eb);">
+              <div id="restaurantLogoPreview" style="width:112px;height:112px;min-width:112px;max-width:112px;aspect-ratio:1/1;flex:0 0 112px;border-radius:16px;overflow:hidden;clip-path:inset(0 round 16px);background:var(--surface,#f8faf9);display:flex;align-items:center;justify-content:center;margin:8px 0 12px;border:1px solid var(--border,#e5e7eb);">
                 <span style="font-size:32px;font-weight:800;color:var(--muted,#667085);">Z</span>
               </div>
               <input id="restaurantLogoFile" class="form-control" type="file" accept="image/jpeg,image/png,image/webp">
