@@ -4655,27 +4655,46 @@ async function captureRestaurantLocation() {
     toast("GPS location is not supported on this device.", "error");
     return;
   }
-  if (feedback) feedback.textContent = "Finding the restaurant's GPS location…";
-  navigator.geolocation.getCurrentPosition(
-    position => {
-      const lat = position.coords.latitude;
-      const lng = position.coords.longitude;
+  if (feedback) feedback.textContent = "Checking GPS accuracy. Keep location turned on and wait…";
+  let bestPosition = null;
+  let watchId = null;
+  let finished = false;
+  const finish = (position, message) => {
+    if (finished) return;
+    finished = true;
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    if (position && position.coords && Number.isFinite(position.coords.latitude) &&
+        Number.isFinite(position.coords.longitude) && position.coords.accuracy <= 150) {
+      const { latitude: lat, longitude: lng, accuracy } = position.coords;
       document.getElementById("restaurantLat").value = lat.toFixed(7);
       document.getElementById("restaurantLng").value = lng.toFixed(7);
-      if (feedback) feedback.textContent = "Location captured (accuracy about " + Math.round(position.coords.accuracy) + " metres). Tap Save Restaurant to store it.";
-      toast("Location captured. Tap Save Restaurant to save it.", "success");
-    },
-    error => {
+      if (feedback) feedback.textContent = "GPS captured with about " + Math.round(accuracy) +
+        " m accuracy. " + (accuracy > 50 ? "Please verify the pin in Maps before saving." : "Check the pin in Maps, then tap Save Restaurant.");
+      toast("Restaurant GPS captured. Verify the pin before saving.", "success");
+    } else {
+      if (feedback) feedback.textContent = message || "GPS accuracy is too low. Move outdoors, turn on device Location, and try again.";
+      toast(message || "GPS accuracy is too low. Try again outdoors.", "error");
+    }
+  };
+  const timeout = window.setTimeout(() => finish(bestPosition,
+    "Could not get a reliable GPS fix. Move outdoors, turn on device Location, and try again."), 25000);
+  const originalFinish = finish;
+  finish = (position, message) => { window.clearTimeout(timeout); originalFinish(position, message); };
+  try {
+    watchId = navigator.geolocation.watchPosition(position => {
+      if (!bestPosition || position.coords.accuracy < bestPosition.coords.accuracy) bestPosition = position;
+      if (position.coords.accuracy <= 35) finish(position);
+    }, error => {
       const message = error.code === 1
-        ? "Location permission denied. Allow location access in browser settings."
+        ? "Location permission denied. Allow location access for this site in Chrome settings."
         : error.code === 2
-          ? "GPS location is unavailable. Turn on Location and try again."
-          : "Could not get GPS location. Try again outside with a clear view of the sky.";
-      if (feedback) feedback.textContent = message;
-      toast(message, "error");
-    },
-    { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
-  );
+          ? "GPS is unavailable. Turn on your device Location setting and try again."
+          : "GPS is taking too long. Move outdoors and try again.";
+      finish(bestPosition, message);
+    }, { enableHighAccuracy: true, timeout: 25000, maximumAge: 0 });
+  } catch (error) {
+    finish(null, "Could not start GPS. Check Chrome location permission and try again.");
+  }
 }
 
 function previewRestaurantLocation() {
