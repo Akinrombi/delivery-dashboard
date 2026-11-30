@@ -589,6 +589,11 @@
         <label class="zz-ops-muted">To <input id="zzStatementTo" class="zz-ops-field" type="date"></label>
         <button id="zzExportStatement" class="btn btn-primary" type="button">Download CSV</button>
       </div>
+      <div class="zz-ops-title" style="margin-top:20px">Sales analytics</div>
+      <div class="zz-ops-actions"><label class="zz-ops-muted">Period <select id="zzAnalyticsPeriod" class="zz-ops-field"><option value="today">Today</option><option value="7d">Last 7 days</option><option value="30d" selected>Last 30 days</option></select></label></div>
+      <div class="zz-ops-grid"><div class="zz-ops-stat"><span>Delivered sales</span><strong id="zzAnalyticsSales">₦0</strong></div><div class="zz-ops-stat"><span>Orders delivered</span><strong id="zzAnalyticsOrders">0</strong></div><div class="zz-ops-stat"><span>Vendor earnings</span><strong id="zzAnalyticsEarnings">₦0</strong></div></div>
+      <div class="zz-ops-title">Daily sales</div><div id="zzAnalyticsDaily" class="zz-ops-muted">Loading…</div>
+      <div class="zz-ops-title" style="margin-top:14px">Popular meals</div><div id="zzAnalyticsPopular" class="zz-ops-muted">Loading…</div>
       <div class="zz-ops-title" style="margin-top:18px">Transaction history</div>
       <div id="zzTransactionHistory" class="zz-ops-muted">Loading transactions…</div>
       <div class="zz-ops-title" style="margin-top:18px">Withdrawal history</div>
@@ -602,6 +607,17 @@
   let cachedWithdrawals=[];
   let cachedOrderCodes={};
 
+  async function loadVendorAnalytics(){
+    const period=q("#zzAnalyticsPeriod")?.value||"30d";
+    const {data,error}=await supabaseClient.rpc("vendor_analytics_summary",{p_period:period});
+    if(error){const node=q("#zzAnalyticsDaily");if(node)node.textContent=error.message||"Analytics unavailable.";return;}
+    const moneyValue=value=>naira(Number(value||0));
+    const sales=q("#zzAnalyticsSales");if(sales)sales.textContent=moneyValue(data?.sales);
+    const count=q("#zzAnalyticsOrders");if(count)count.textContent=String(data?.orders||0);
+    const earnings=q("#zzAnalyticsEarnings");if(earnings)earnings.textContent=moneyValue(data?.earnings);
+    const daily=q("#zzAnalyticsDaily");if(daily){const rows=data?.daily||[];daily.innerHTML=rows.length?'<div class="zz-ops-table-wrap"><table class="zz-ops-table"><thead><tr><th>Date</th><th>Orders</th><th>Sales</th></tr></thead><tbody>'+rows.map(row=>'<tr><td>'+safe(row.day_key)+'</td><td>'+safe(row.orders)+'</td><td>'+moneyValue(row.sales)+'</td></tr>').join("")+'</tbody></table></div>':'No delivered sales in this period.';}
+    const popular=q("#zzAnalyticsPopular");if(popular){const rows=data?.popular_meals||[];popular.innerHTML=rows.length?'<div class="zz-ops-table-wrap"><table class="zz-ops-table"><thead><tr><th>Meal</th><th>Quantity sold</th></tr></thead><tbody>'+rows.map(row=>'<tr><td>'+safe(row.meal)+'</td><td>'+safe(row.quantity)+'</td></tr>').join("")+'</tbody></table></div>':'No meal sales in this period.';}
+  }
   async function loadFinance(){
     if(!vendor?.id || !supabaseClient) return;
     ensureFinancePanel();
@@ -633,6 +649,8 @@
       }
       renderTransactions();
       renderWithdrawals();
+      await loadVendorAnalytics();
+      const period=q("#zzAnalyticsPeriod");if(period&&!period.dataset.bound){period.dataset.bound="1";period.addEventListener("change",loadVendorAnalytics);}
       financeLoaded=true;
     }catch(error){
       const history=q("#zzTransactionHistory");
