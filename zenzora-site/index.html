@@ -57,9 +57,9 @@
 
 
 /* Signature motion layer: interactive canvas, 3D cards and refined micro-interactions */
-body{isolation:isolate}
-#zenzora-canvas{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;opacity:.78}
-body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 12% 22%,rgba(0,191,165,.11),transparent 32%),radial-gradient(ellipse at 88% 72%,rgba(0,224,189,.08),transparent 34%)}
+body{isolation:isolate}header,main,footer{position:relative;z-index:1}
+#zenzora-canvas{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.78}
+body:before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse at 12% 22%,rgba(0,191,165,.11),transparent 32%),radial-gradient(ellipse at 88% 72%,rgba(0,224,189,.08),transparent 34%)}
 .card,.statement,.step{transform-style:preserve-3d;will-change:transform}
 .card{perspective:900px}
 .card .card-icon{transform:translateZ(22px)}
