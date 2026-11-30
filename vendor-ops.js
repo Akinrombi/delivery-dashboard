@@ -747,10 +747,18 @@
     return data.publicUrl;
   }
 
+  window.toggleCustomMenuCategory=function(value){
+    const custom=q("#menuCustomCategory");
+    if(!custom)return;
+    custom.style.display=value==="__custom__"?"block":"none";
+    if(value!=="__custom__")custom.value="";
+  };
+
   window.addMenuItem=async function(){
     if(!vendor?.id)return;
     const name=q("#menuName")?.value.trim();
-    const category=q("#menuCategory")?.value.trim();
+    const selectedCategory=q("#menuCategory")?.value.trim();
+    const category=selectedCategory==="__custom__"?q("#menuCustomCategory")?.value.trim():selectedCategory;
     const price=Number(q("#menuPrice")?.value);
     const description=q("#zzMenuDescription")?.value.trim()||"";
     const file=q("#zzMenuPhoto")?.files?.[0];
@@ -760,7 +768,7 @@
       if(file)image_url=await uploadMenuPhoto(file);
       const {error}=await supabaseClient.from("menu_items").insert({vendor_id:vendor.id,name,category,price,description,image_url,in_stock:true});
       if(error)throw error;
-      ["menuName","menuCategory","menuPrice","zzMenuDescription","zzMenuPhoto"].forEach(id=>{const el=q("#"+id);if(el)el.value="";});
+      ["menuName","menuCategory","menuCustomCategory","menuPrice","zzMenuDescription","zzMenuPhoto"].forEach(id=>{const el=q("#"+id);if(el)el.value="";});
       if(typeof closeMenuModal==="function")closeMenuModal();
       if(typeof loadMenu==="function")await loadMenu();
       if(typeof renderMenu==="function")renderMenu();
