@@ -1897,14 +1897,18 @@ textarea.form-control{
     </div>
 
     <div class="form-group">
-      <label class="form-label">Category</label>
-
-      <input
-        id="menuCategory"
-        class="form-control"
-        type="text"
-        placeholder="e.g. Main Meals"
-      >
+      <label class="form-label" for="menuCategory">Category</label>
+      <select id="menuCategory" class="form-control" onchange="toggleCustomMenuCategory(this.value)">
+        <option value="">Choose a category</option>
+        <option value="Main Meals">Main Meals</option>
+        <option value="Beans">Beans</option>
+        <option value="Protein">Protein</option>
+        <option value="Swallow">Swallow</option>
+        <option value="Soups">Soups</option>
+        <option value="Soft Drinks">Soft Drinks</option>
+        <option value="__custom__">＋ Add another category</option>
+      </select>
+      <input id="menuCustomCategory" class="form-control" type="text" maxlength="60" placeholder="Type your new category" style="display:none;margin-top:9px">
     </div>
 
     <div class="form-group">
