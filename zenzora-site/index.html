@@ -154,11 +154,33 @@ body:after{content:"";position:fixed;z-index:0;inset:0;pointer-events:none;opaci
 @media(max-width:390px){.logo-stage{min-height:300px}.orbit-chip{font-size:9px}.chip-two{right:-5px}.hero h1{letter-spacing:-2.5px}}
 @media(prefers-reduced-motion:reduce){.hero-orbit,.orbit-chip,.hero-scan,.hero-glowline,body:after,.join-panel:after,.logo-stage img{animation:none!important}.motion-ribbon-track{animation:zenzora-marquee 30s linear infinite!important}}
 
+
+/* Interactive 3D brand mark — drag with a finger or move the pointer */
+.logo-stage{perspective:1100px;transform-style:preserve-3d}
+.logo-3d-shell{position:relative;z-index:4;width:min(78%,360px);aspect-ratio:1;transform-style:preserve-3d;transform:rotateX(var(--logo-tilt-x,0deg)) rotateY(var(--logo-tilt-y,0deg));transition:transform .18s cubic-bezier(.2,.8,.2,1);will-change:transform;animation:logoFloat3d 5.4s ease-in-out infinite}
+.logo-3d-shell img{display:block;width:100%;height:100%;object-fit:contain;position:relative;z-index:2;transform:translateZ(42px);border-radius:50%;backface-visibility:hidden;box-shadow:0 35px 80px rgba(0,0,0,.48),0 0 50px rgba(0,224,189,.2),inset 0 0 24px rgba(255,255,255,.12);animation:logoFacePulse 4s ease-in-out infinite}
+.logo-3d-shell:before,.logo-3d-shell:after{content:"";position:absolute;inset:4%;border-radius:50%;pointer-events:none;transform:translateZ(18px);border:1px solid rgba(112,255,232,.62);box-shadow:0 0 22px rgba(0,224,189,.25),inset 0 0 22px rgba(0,224,189,.13)}
+.logo-3d-shell:after{inset:-5%;transform:translateZ(-18px) rotateX(72deg);border:2px solid rgba(0,224,189,.42);box-shadow:0 0 30px rgba(0,224,189,.15)}
+.logo-3d-glint{position:absolute;z-index:3;inset:0;border-radius:50%;transform:translateZ(49px);pointer-events:none;background:linear-gradient(118deg,transparent 28%,rgba(255,255,255,.4) 45%,rgba(112,255,232,.08) 52%,transparent 68%);background-size:230% 100%;animation:logoGlint 5.2s ease-in-out infinite;mix-blend-mode:screen}
+.logo-3d-hint{position:absolute;z-index:7;bottom:1%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;white-space:nowrap;padding:9px 13px;border:1px solid rgba(112,255,232,.34);border-radius:999px;background:rgba(3,17,14,.88);box-shadow:0 8px 28px rgba(0,0,0,.32),0 0 20px rgba(0,224,189,.1);backdrop-filter:blur(12px);font:700 9px Manrope,sans-serif;letter-spacing:1.5px;color:#dffff8}
+.logo-3d-hint b{color:var(--electric);font-size:10px}
+.logo-3d-hint>span:nth-of-type(2){color:#94aaa3;font-weight:600}
+.logo-3d-live{width:7px;height:7px;border-radius:50%;background:var(--electric);box-shadow:0 0 12px var(--electric);animation:livePulse 1.2s infinite}
+.logo-3d-arrows{font-size:14px;color:var(--electric);letter-spacing:0}
+@keyframes logoFloat3d{0%,100%{translate:0 0;rotate:0deg}50%{translate:0 -13px;rotate:1deg}}
+@keyframes logoFacePulse{0%,100%{filter:brightness(1) saturate(1)}50%{filter:brightness(1.08) saturate(1.12)}}
+@keyframes logoGlint{0%,20%{background-position:150% 0;opacity:0}48%,65%{opacity:.85}90%,100%{background-position:-150% 0;opacity:0}}
+.logo-stage.is-dragging .logo-3d-shell{transition:none;cursor:grabbing}
+.logo-stage{touch-action:pan-y}
+@media(max-width:820px){.logo-3d-shell{width:min(70%,270px)}.logo-3d-hint{bottom:-1%;font-size:8px;gap:6px;padding:8px 10px}}
+@media(max-width:390px){.logo-3d-shell{width:min(68%,245px)}.logo-3d-hint{letter-spacing:1px}}
+@media(prefers-reduced-motion:reduce){.logo-3d-shell,.logo-3d-shell img,.logo-3d-glint,.logo-3d-live{animation:none!important}}
+
 </style></head><body>
 <canvas id="zenzora-canvas" aria-hidden="true"></canvas>
 <div class="cursor-aura" aria-hidden="true"></div><div class="cursor-core" aria-hidden="true"></div>
 <header><div class="wrap nav"><a class="brand" href="#home"><img src="./assets/zenzora-master-logo.png" alt="ZENZORA badge">ZENZORA</a><nav class="navlinks" aria-label="Main navigation"><a href="#about">About</a><a href="#services">Services</a><a href="#how">How it works</a><a href="#contact" class="nav-cta">Get started</a></nav></div></header>
-<main><section class="hero" id="home"><div class="wrap hero-grid"><div><div class="eyebrow">Food delivery • Book a rider</div><h1>Good food.<br><span>Better journeys.</span></h1><p>ZENZORA is a delivery and rider-booking company built to make everyday movement easier — connecting people, food vendors and riders through one simple service experience.</p><div class="actions"><a class="btn btn-primary" href="#services">Explore our services</a><a class="btn btn-outline" href="#about">Discover Zenzora</a></div><div class="hero-note">A connected experience for customers, vendors and delivery partners.</div></div><div class="logo-stage"><div class="hero-glowline" aria-hidden="true"></div><div class="hero-orbit" aria-hidden="true"></div><div class="hero-scan" aria-hidden="true"></div><div class="orbit-chip chip-one"><b>✦</b><span>Food, made easy</span></div><div class="orbit-chip chip-two"><b>↗</b><span>Move with freedom</span></div><div class="orbit-chip chip-three"><b>◎</b><span>Powered by local partners</span></div><img src="./assets/zenzora-master-logo.png" alt="ZENZORA circular logo"></div></div></section>
+<main><section class="hero" id="home"><div class="wrap hero-grid"><div><div class="eyebrow">Food delivery • Book a rider</div><h1>Good food.<br><span>Better journeys.</span></h1><p>ZENZORA is a delivery and rider-booking company built to make everyday movement easier — connecting people, food vendors and riders through one simple service experience.</p><div class="actions"><a class="btn btn-primary" href="#services">Explore our services</a><a class="btn btn-outline" href="#about">Discover Zenzora</a></div><div class="hero-note">A connected experience for customers, vendors and delivery partners.</div></div><div class="logo-stage"><div class="hero-glowline" aria-hidden="true"></div><div class="hero-orbit" aria-hidden="true"></div><div class="hero-scan" aria-hidden="true"></div><div class="orbit-chip chip-one"><b>✦</b><span>Food, made easy</span></div><div class="orbit-chip chip-two"><b>↗</b><span>Move with freedom</span></div><div class="orbit-chip chip-three"><b>◎</b><span>Powered by local partners</span></div><div class="logo-3d-shell" aria-label="Interactive 3D ZENZORA logo"><img src="./assets/zenzora-master-logo.png" alt="ZENZORA circular logo"><span class="logo-3d-glint" aria-hidden="true"></span></div><div class="logo-3d-hint"><span class="logo-3d-live"></span><b>3D MOTION</b><span>DRAG TO ROTATE</span><span class="logo-3d-arrows">↔ ↕</span></div></div></div></section>
 <div class="motion-ribbon" aria-label="ZENZORA services">
   <div class="motion-ribbon-track" aria-hidden="true">
     <span>Food delivery</span><i></i><span>Book a rider</span><i></i><span>Move with ZENZORA</span><i></i><span>Local business • Real opportunity</span><i></i>
@@ -274,6 +296,45 @@ body:after{content:"";position:fixed;z-index:0;inset:0;pointer-events:none;opaci
       });
       btn.addEventListener('pointerleave',function(){btn.style.transform='';});
     });
+  }
+
+
+  // Drag-controlled 3D logo tilt for mouse and touch screens
+  var logoStage=document.querySelector('.logo-stage');
+  var logoShell=document.querySelector('.logo-3d-shell');
+  if(logoStage && logoShell){
+    var logoDrag=false,logoStartX=0,logoStartY=0,logoBaseX=0,logoBaseY=0,logoX=0,logoY=0;
+    function setLogoTilt(x,y){
+      logoX=Math.max(-24,Math.min(24,x));
+      logoY=Math.max(-32,Math.min(32,y));
+      logoShell.style.setProperty('--logo-tilt-x',logoX+'deg');
+      logoShell.style.setProperty('--logo-tilt-y',logoY+'deg');
+    }
+    logoStage.addEventListener('pointerdown',function(e){
+      if(e.pointerType==='mouse' && e.button!==0)return;
+      logoDrag=true;logoStartX=e.clientX;logoStartY=e.clientY;
+      logoBaseX=logoX;logoBaseY=logoY;logoStage.classList.add('is-dragging');
+      if(logoStage.setPointerCapture)logoStage.setPointerCapture(e.pointerId);
+    });
+    logoStage.addEventListener('pointermove',function(e){
+      if(logoDrag){
+        var dx=e.clientX-logoStartX,dy=e.clientY-logoStartY;
+        setLogoTilt(logoBaseX-dy*.55,logoBaseY+dx*.65);
+      }else if(e.pointerType==='mouse'){
+        var r=logoStage.getBoundingClientRect();
+        var nx=(e.clientX-r.left)/r.width-.5,ny=(e.clientY-r.top)/r.height-.5;
+        setLogoTilt(-ny*13,nx*18);
+      }
+    });
+    function releaseLogo(){
+      if(!logoDrag)return;
+      logoDrag=false;logoStage.classList.remove('is-dragging');
+      setLogoTilt(0,0);
+    }
+    logoStage.addEventListener('pointerup',releaseLogo);
+    logoStage.addEventListener('pointercancel',releaseLogo);
+    logoStage.addEventListener('lostpointercapture',releaseLogo);
+    logoStage.addEventListener('pointerleave',function(e){if(e.pointerType==='mouse'&&!logoDrag)setLogoTilt(0,0)});
   }
 
   // Interactive 3D hero parallax: light, GPU-friendly and desktop-only
