@@ -3228,6 +3228,7 @@ function orderCard(order){
 
           <div class="order-time">
             ${formatDate(order.created_at)}
+            ${order.scheduled_for ? '<br><strong>Scheduled delivery: '+escapeHtml(formatDate(order.scheduled_for))+'</strong>' : ""}
           </div>
 
         </div>
