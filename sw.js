@@ -1,4 +1,4 @@
-const CACHE_NAME = "zenzora-vendor-shell-v3";
+const CACHE_NAME = "zenzora-vendor-shell-v4";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./vendor-ops.js"];
 const SUPABASE_CDN = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
 
@@ -41,17 +41,17 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  // Always check the network first for page navigations so Chrome does not
-  // keep showing an older vendor interface after a deployment.
+  // Always fetch pages from the network. Never cache navigation URLs with
+  // query strings because OAuth codes and payment references can appear there.
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request).then(response => {
-        if (response && response.ok) {
+        if (response && response.ok && !url.search) {
           const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
+          event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(request, copy)));
         }
         return response;
-      }).catch(() => caches.match(request).then(cached => cached || caches.match("./index.html")))
+      }).catch(() => caches.match("./index.html"))
     );
     return;
   }
