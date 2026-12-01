@@ -1726,7 +1726,10 @@ textarea.form-control{
               <div class="setting-subtitle">Review how ZENZORA uses your information or request account deletion.</div>
               <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:12px">
                 <a href="https://zenzora-company.onrender.com/privacy.html" target="_blank" rel="noreferrer">Privacy Policy</a>
-                <a href="https://zenzora-company.onrender.com/delete-account.html?service=vendor">Request Account Deletion</a>
+                <a href="https://zenzora-company.onrender.com/delete-account.html?service=vendor" target="_blank" rel="noreferrer">External privacy request page</a>
+              </div>
+              <button type="button" class="btn btn-secondary" style="margin-top:12px" onclick="requestVendorAccountDeletion()">Request Account Deletion</button>
+              <div id="vendorPrivacyFeedback" aria-live="polite" style="font-size:12px;margin-top:8px;color:var(--muted,#667085)"></div>
               </div>
             </div>
 
@@ -5296,6 +5299,21 @@ function subscribeRealtime(){
 /* =========================================================
    LOGOUT
 ========================================================= */
+
+async function requestVendorAccountDeletion(){
+  const feedback=document.getElementById("vendorPrivacyFeedback");
+  if(!feedback||!supabaseClient){if(feedback)feedback.textContent="Connection is not ready. Please sign in again.";return;}
+  const {data,error:sessionError}=await supabaseClient.auth.getSession();
+  const user=data?.session?.user;
+  if(sessionError||!user?.email){feedback.textContent="Sign in to your vendor account first.";return;}
+  if(!window.confirm("Submit a request to delete your ZENZORA vendor account and associated personal data? Open orders, pending payouts and records that must legally be retained will be reviewed first."))return;
+  feedback.textContent="Submitting your request…";
+  try{
+    const {data:result,error}=await supabaseClient.functions.invoke("request-privacy-action",{body:{request_type:"account_deletion",service:"vendor",email:user.email}});
+    if(error||!result?.accepted)throw new Error(result?.error||error?.message||"Your request could not be submitted.");
+    feedback.textContent=result.reference?"Request received. Reference: "+result.reference+". Keep this number for follow-up.":(result.message||"Your request has been received.");
+  }catch(error){feedback.textContent=error?.message||"Could not submit your request. Please use the external request page.";}
+}
 
 async function logout(){
 
