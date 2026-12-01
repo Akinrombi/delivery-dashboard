@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#07110d">
+<meta name="description" content="Request deletion of your ZENZORA account or submit a privacy question.">
+<title>Account Deletion & Privacy Requests | ZENZORA</title>
+<style>
+:root{color-scheme:dark;--bg:#07110d;--panel:#101c16;--line:#26372d;--text:#edf5ef;--muted:#a5b6aa;--accent:#00bfa5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:24px max(18px,calc((100% - 720px)/2));border-bottom:1px solid var(--line)}header a{color:#7fe8d6}.brand{color:#fff;text-decoration:none;font-weight:950;letter-spacing:2px}
+main{max-width:720px;margin:0 auto;padding:38px 18px 70px}.eyebrow{color:var(--accent);font-size:12px;font-weight:900;letter-spacing:2px}h1{font-size:clamp(30px,6vw,46px);line-height:1.1;margin:12px 0}p{color:var(--muted)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;margin:22px 0}
+label{display:block;font-weight:800;margin:14px 0 6px}input,select,textarea{width:100%;padding:13px;border-radius:10px;border:1px solid #3b5044;background:#08130e;color:#fff;font:inherit}textarea{min-height:110px;resize:vertical}.hint{font-size:13px;color:var(--muted)}button{margin-top:18px;background:var(--accent);color:#06211b;border:0;border-radius:11px;padding:14px 18px;font:inherit;font-weight:950;cursor:pointer;width:100%}button:disabled{opacity:.6;cursor:wait}#result{margin-top:16px;padding:14px;border-radius:10px;background:#0b261e;color:#bdf8e9;display:none;overflow-wrap:anywhere}#result.error{background:#2b1717;color:#ffd0d0}.hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+footer{border-top:1px solid var(--line);padding:20px max(18px,calc((100% - 720px)/2));color:var(--muted)}a{color:#7fe8d6}
+</style>
+</head>
+<body>
+<header><a class="brand" href="./index.html">ZENZORA</a> · <a href="./privacy.html">Privacy Policy</a></header>
+<main>
+<div class="eyebrow">YOUR ACCOUNT. YOUR CONTROL.</div>
+<h1>Account deletion & privacy requests</h1>
+<p>Use this page to request deletion of your ZENZORA account or ask a privacy question. This page is available outside the app, as required for account-deletion requests.</p>
+<div class="panel">
+<form id="privacyForm">
+<label for="requestType">What do you need?</label>
+<select id="requestType" required>
+<option value="account_deletion">Delete my account and associated personal data</option>
+<option value="privacy_question">Ask a question about my personal data</option>
+</select>
+<label for="service">Which ZENZORA service?</label>
+<select id="service" required>
+<option value="customer">Customer app</option>
+<option value="rider_driver">Rider / Driver app</option>
+<option value="vendor">Vendor app</option>
+<option value="other">Other / not sure</option>
+</select>
+<label for="email">Account email address</label>
+<input id="email" type="email" autocomplete="email" maxlength="254" required placeholder="you@example.com">
+<label for="message">Additional details (optional)</label>
+<textarea id="message" maxlength="1200" placeholder="Tell us which account or privacy request you mean. Do not include passwords, one-time codes or full payment details."></textarea>
+<div class="hp" aria-hidden="true"><label for="website">Leave this field empty</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
+<p class="hint">For your protection, we may need to verify that you control the account before completing a deletion. We delete or de-identify information that is no longer needed. Transaction, payout, refund, fraud or safety records may be retained where required by law or necessary to resolve disputes; if so, we will explain the reason.</p>
+<button id="submitBtn" type="submit">Submit request securely</button>
+<div id="result" role="status" aria-live="polite"></div>
+</form>
+</div>
+<h2>What happens next?</h2>
+<p>Your request is recorded for the ZENZORA privacy team to review. Keep the reference number shown after submission. A request is not an instant account deletion: we may verify ownership and check for open orders, payouts, refunds or legal retention requirements before removing or de-identifying personal data.</p>
+<p>You can also open the Privacy Policy for details about information collected and how it is used.</p>
+</main>
+<footer><a href="./privacy.html">Read the ZENZORA Privacy Policy</a></footer>
+<script>
+const endpoint="https://glkutdkwbrjpiuqcmgwe.supabase.co/functions/v1/request-privacy-action";
+const publicKey="sb_publishable_lQkN8HQP2Tm3tPiDYJbrNw_ydO7bqXU";
+const form=document.getElementById("privacyForm");
+const result=document.getElementById("result");
+const button=document.getElementById("submitBtn");
+form.addEventListener("submit",async(event)=>{
+  event.preventDefault();
+  button.disabled=true;
+  button.textContent="Submitting…";
+  result.style.display="none";
+  result.classList.remove("error");
+  try{
+    const response=await fetch(endpoint,{
+      method:"POST",
+      headers:{"Content-Type":"application/json","apikey":publicKey},
+      body:JSON.stringify({
+        request_type:document.getElementById("requestType").value,
+        service:document.getElementById("service").value,
+        email:document.getElementById("email").value.trim(),
+        message:document.getElementById("message").value.trim(),
+        website:document.getElementById("website").value
+      })
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.accepted)throw new Error(data.error||"We could not submit your request.");
+    result.textContent=data.reference
+      ? "Request received. Your reference number is "+data.reference+". Keep it for follow-up."
+      : "Request received. If you submitted another request recently, it may have been grouped with that request.";
+    result.style.display="block";
+    form.reset();
+  }catch(error){
+    result.textContent=error.message||"We could not submit your request. Please try again.";
+    result.classList.add("error");
+    result.style.display="block";
+  }finally{
+    button.disabled=false;
+    button.textContent="Submit request securely";
+  }
+});
+const params=new URLSearchParams(location.search);
+if(params.get("service")&&["customer","rider_driver","vendor","other"].includes(params.get("service")))document.getElementById("service").value=params.get("service");
+if(params.get("email"))document.getElementById("email").value=params.get("email");
+</script>
+</body>
+</html>
