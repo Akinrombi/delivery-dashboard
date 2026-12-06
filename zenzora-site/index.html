@@ -176,11 +176,63 @@ body:after{content:"";position:fixed;z-index:0;inset:0;pointer-events:none;opaci
 @media(max-width:390px){.logo-3d-shell{width:min(68%,245px)}.logo-3d-hint{letter-spacing:1px}}
 @media(prefers-reduced-motion:reduce){.logo-3d-shell,.logo-3d-shell img,.logo-3d-glint,.logo-3d-live{animation:none!important}}
 
+
+/* App download hub */
+.download-section{padding:78px 0;background:linear-gradient(180deg,#07130f,#091b16 55%,#07130f);border-block:1px solid rgba(0,224,189,.18)}
+.download-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.download-card{position:relative;display:flex;flex-direction:column;min-height:310px;padding:28px;border:1px solid rgba(0,224,189,.2);border-radius:24px;background:linear-gradient(145deg,rgba(17,43,36,.96),rgba(7,16,13,.96));box-shadow:0 18px 50px rgba(0,0,0,.22);overflow:hidden}
+.download-card:before{content:"";position:absolute;width:190px;height:190px;right:-90px;top:-100px;border-radius:50%;border:1px solid rgba(0,224,189,.25);box-shadow:0 0 0 18px rgba(0,224,189,.035),0 0 0 38px rgba(0,224,189,.025)}
+.download-icon{width:58px;height:58px;display:grid;place-items:center;border-radius:18px;background:rgba(0,191,165,.14);border:1px solid rgba(0,224,189,.24);font-size:28px}
+.download-card h3{font:800 23px Manrope,sans-serif;margin:22px 0 8px}
+.download-card p{color:var(--muted);font-size:14px;margin:0 0 20px;flex:1}
+.download-card .btn{align-self:flex-start}
+.download-status{display:inline-flex;align-items:center;gap:8px;color:#b8fff1;font-size:12px;font-weight:800;letter-spacing:1px;text-transform:uppercase;margin:0 0 14px}
+.download-status:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--electric);box-shadow:0 0 12px var(--electric)}
+.download-status.pending{color:#ffdca1}
+.download-status.pending:before{background:#f5b94c;box-shadow:0 0 12px #f5b94c}
+.download-note{margin-top:24px;padding:17px 20px;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.035);color:#aebfb9;font-size:13px}
+@media(max-width:820px){.download-grid{grid-template-columns:1fr}.download-card{min-height:260px}.download-section{padding:60px 0}}
+
 </style></head><body>
 <canvas id="zenzora-canvas" aria-hidden="true"></canvas>
 <div class="cursor-aura" aria-hidden="true"></div><div class="cursor-core" aria-hidden="true"></div>
-<header><div class="wrap nav"><a class="brand" href="#home"><img src="./assets/zenzora-master-logo.png" alt="ZENZORA badge">ZENZORA</a><nav class="navlinks" aria-label="Main navigation"><a href="#about">About</a><a href="#services">Services</a><a href="#how">How it works</a><a href="#contact" class="nav-cta">Get started</a></nav></div></header>
-<main><section class="hero" id="home"><div class="wrap hero-grid"><div><div class="eyebrow">Food delivery • Book a rider</div><h1>Good food.<br><span>Better journeys.</span></h1><p>ZENZORA is a delivery and rider-booking company built to make everyday movement easier — connecting people, food vendors and riders through one simple service experience.</p><div class="actions"><a class="btn btn-primary" href="#services">Explore our services</a><a class="btn btn-outline" href="#about">Discover Zenzora</a></div><div class="hero-note">A connected experience for customers, vendors and delivery partners.</div></div><div class="logo-stage"><div class="hero-glowline" aria-hidden="true"></div><div class="hero-orbit" aria-hidden="true"></div><div class="hero-scan" aria-hidden="true"></div><div class="orbit-chip chip-one"><b>✦</b><span>Food, made easy</span></div><div class="orbit-chip chip-two"><b>↗</b><span>Move with freedom</span></div><div class="orbit-chip chip-three"><b>◎</b><span>Powered by local partners</span></div><div class="logo-3d-shell" aria-label="Interactive 3D ZENZORA logo"><img src="./assets/zenzora-master-logo.png" alt="ZENZORA circular logo"><span class="logo-3d-glint" aria-hidden="true"></span></div><div class="logo-3d-hint"><span class="logo-3d-live"></span><b>3D MOTION</b><span>DRAG TO ROTATE</span><span class="logo-3d-arrows">↔ ↕</span></div></div></div></section>
+<header><div class="wrap nav"><a class="brand" href="#home"><img src="./assets/zenzora-master-logo.png" alt="ZENZORA badge">ZENZORA</a><nav class="navlinks" aria-label="Main navigation"><a href="#download">Download apps</a><a href="#about">About</a><a href="#services">Services</a><a href="#contact" class="nav-cta">Get started</a></nav></div></header>
+<main><section class="hero" id="home"><div class="wrap hero-grid"><div><div class="eyebrow">Food delivery • Book a rider</div><h1>Good food.<br><span>Better journeys.</span></h1><p>ZENZORA is a delivery and rider-booking company built to make everyday movement easier — connecting people, food vendors and riders through one simple service experience.</p><div class="actions"><a class="btn btn-primary" href="#download">Download the apps</a><a class="btn btn-outline" href="#about">Discover Zenzora</a></div><div class="hero-note">A connected experience for customers, vendors and delivery partners.</div></div><div class="logo-stage"><div class="hero-glowline" aria-hidden="true"></div><div class="hero-orbit" aria-hidden="true"></div><div class="hero-scan" aria-hidden="true"></div><div class="orbit-chip chip-one"><b>✦</b><span>Food, made easy</span></div><div class="orbit-chip chip-two"><b>↗</b><span>Move with freedom</span></div><div class="orbit-chip chip-three"><b>◎</b><span>Powered by local partners</span></div><div class="logo-3d-shell" aria-label="Interactive 3D ZENZORA logo"><img src="./assets/zenzora-master-logo.png" alt="ZENZORA circular logo"><span class="logo-3d-glint" aria-hidden="true"></span></div><div class="logo-3d-hint"><span class="logo-3d-live"></span><b>3D MOTION</b><span>DRAG TO ROTATE</span><span class="logo-3d-arrows">↔ ↕</span></div></div></div></section>
+
+<section class="download-section" id="download">
+  <div class="wrap">
+    <div class="section-head">
+      <div class="eyebrow">ZENZORA apps</div>
+      <h2>Choose your ZENZORA app.</h2>
+      <p>One connected service. Three dedicated experiences for customers, vendors and riders.</p>
+    </div>
+    <div class="download-grid">
+      <article class="download-card">
+        <div class="download-icon" aria-hidden="true">🛍️</div>
+        <div class="download-status">Customer app available</div>
+        <h3>Customer App</h3>
+        <p>Discover meals, order from local vendors, book rides and follow your order.</p>
+        <a class="btn btn-primary" href="https://zenzora-customer.onrender.com/" target="_blank" rel="noopener">Open Customer App ↗</a>
+      </article>
+      <article class="download-card">
+        <div class="download-icon" aria-hidden="true">🍲</div>
+        <div class="download-status">Vendor portal available</div>
+        <h3>Vendor App</h3>
+        <p>Manage your store, upload food photos, receive customer orders and update preparation status.</p>
+        <a class="btn btn-primary" href="https://delivery-dashboard-9tbm.onrender.com/" target="_blank" rel="noopener">Open Vendor App ↗</a>
+      </article>
+      <article class="download-card" id="rider-app">
+        <div class="download-icon" aria-hidden="true">🏍️</div>
+        <div class="download-status pending">Android release in progress</div>
+        <h3>Rider App</h3>
+        <p>Go online, accept delivery jobs, navigate to pickup and drop-off, and track your earnings.</p>
+        <span class="btn btn-outline" aria-disabled="true">Rider APK coming soon</span>
+      </article>
+    </div>
+    <div class="download-note">On Android, open the Customer App in Chrome and use the browser menu → <strong>Add to Home screen</strong> to install its web-app shortcut. The Rider Android download will be enabled here after its APK build succeeds and a public download file is published.</div>
+  </div>
+</section>
+
 <div class="motion-ribbon" aria-label="ZENZORA services">
   <div class="motion-ribbon-track" aria-hidden="true">
     <span>Food delivery</span><i></i><span>Book a rider</span><i></i><span>Move with ZENZORA</span><i></i><span>Local business • Real opportunity</span><i></i>
