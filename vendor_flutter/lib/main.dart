@@ -17,7 +17,7 @@ final db = Supabase.instance.client;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  const url = String.fromEnvironment('SUPABASE_URL');
+  const url = String.fromEnvironment('SUPABASE_URL', defaultValue: 'https://glkutdkwbrjpiuqcmgwe.supabase.co');
   const key = String.fromEnvironment('SUPABASE_ANON_KEY');
   if (url.isEmpty || key.isEmpty) { runApp(const MaterialApp(home: Scaffold(body: Center(child: Text('Missing Supabase build configuration'))))); return; }
   await Supabase.initialize(url: url, anonKey: key);
