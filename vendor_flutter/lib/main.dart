@@ -42,7 +42,7 @@ class VendorState extends ChangeNotifier {
     });
     if (user != null) load();
   }
-  Future<void> login(String email,String pass) async => db.auth.signInWithPassword(email: email.trim(), password: pass);
+  Future<void> login(String email,String pass) async { await db.auth.signInWithPassword(email: email.trim(), password: pass); }
   Future<void> signup(String business,String owner,String phone,String email,String pass,String address,String category) async {
     final r = await db.auth.signUp(email: email.trim(), password: pass, data: {'full_name':owner,'role':'vendor'});
     final u = r.user; if (u == null) throw Exception('Could not create account');
@@ -50,7 +50,7 @@ class VendorState extends ChangeNotifier {
     await db.from('vendors').insert({'owner_id':u.id,'store_name':business,'address':address,'phone':phone,'store_type':category,'is_open':true,'accepting_orders':true});
     await load();
   }
-  Future<void> google() => db.auth.signInWithOAuth(OAuthProvider.google, redirectTo:'com.zenzora.vendor://login-callback/');
+  Future<void> google() async { await db.auth.signInWithOAuth(OAuthProvider.google, redirectTo:'com.zenzora.vendor://login-callback/'); }
   Future<void> load() async {
     if (user == null) return;
     busy = true; error = null; notifyListeners();
@@ -102,7 +102,7 @@ final appRouter=GoRouter(routes:[GoRoute(path:'/',builder:(c,s)=>const Root())])
 class VendorApp extends StatelessWidget {
  const VendorApp({super.key});
  @override Widget build(BuildContext context)=>MaterialApp.router(title:'Zenzora Vendor',debugShowCheckedModeBanner:false,routerConfig:appRouter,
- theme:ThemeData.dark(useMaterial3:true).copyWith(scaffoldBackgroundColor:bg,colorScheme:ColorScheme.fromSeed(seedColor:green,brightness:Brightness.dark),textTheme:GoogleFonts.poppinsTextTheme(ThemeData.dark().textTheme),cardTheme:CardThemeData(color:panel,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20))),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:panel,border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide.none))));
+ theme:ThemeData.dark(useMaterial3:true).copyWith(scaffoldBackgroundColor:bg,colorScheme:ColorScheme.fromSeed(seedColor:green,brightness:Brightness.dark),textTheme:GoogleFonts.poppinsTextTheme(ThemeData.dark().textTheme),cardTheme:CardTheme(color:panel,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20))),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:panel,border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide.none))));
 }
 class Root extends StatelessWidget { const Root({super.key}); @override Widget build(BuildContext c){final s=c.watch<VendorState>(); if(s.user==null)return const AuthPage(); if(s.busy)return const Scaffold(body:Center(child:CircularProgressIndicator(color:green))); if(s.store==null)return const AuthPage(); return const Shell();}}
 
