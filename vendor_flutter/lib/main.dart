@@ -1,0 +1,165 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:fl_chart/fl_chart.dart';
+import 'package:intl/intl.dart';
+
+const green = Color(0xFF0E9F6E), darkGreen = Color(0xFF065F46), bg = Color(0xFF0A0F0D), panel = Color(0xFF151D19);
+const fallbackFood = 'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38';
+final naira = NumberFormat.currency(locale: 'en_NG', symbol: '₦', decimalDigits: 0);
+final db = Supabase.instance.client;
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  const url = String.fromEnvironment('SUPABASE_URL');
+  const key = String.fromEnvironment('SUPABASE_ANON_KEY');
+  if (url.isEmpty || key.isEmpty) { runApp(const MaterialApp(home: Scaffold(body: Center(child: Text('Missing Supabase build configuration'))))); return; }
+  await Supabase.initialize(url: url, anonKey: key);
+  runApp(ChangeNotifierProvider(create: (_) => VendorState()..init(), child: const VendorApp()));
+}
+
+class VendorState extends ChangeNotifier {
+  User? user = db.auth.currentUser;
+  Map<String,dynamic>? store, wallet;
+  List<Map<String,dynamic>> orders = [], menu = [], transactions = [];
+  StreamSubscription? orderStream;
+  final Map<String,Timer> timers = {};
+  bool busy = false;
+  String? error;
+  String get vendorId => store?['id']?.toString() ?? '';
+  void init() {
+    db.auth.onAuthStateChange.listen((e) async {
+      user = e.session?.user;
+      if (user == null) { store = null; orders = []; menu = []; wallet = null; await orderStream?.cancel(); }
+      else { await load(); }
+      notifyListeners();
+    });
+    if (user != null) load();
+  }
+  Future<void> login(String email,String pass) async => db.auth.signInWithPassword(email: email.trim(), password: pass);
+  Future<void> signup(String business,String owner,String phone,String email,String pass,String address,String category) async {
+    final r = await db.auth.signUp(email: email.trim(), password: pass, data: {'full_name':owner,'role':'vendor'});
+    final u = r.user; if (u == null) throw Exception('Could not create account');
+    await db.from('profiles').upsert({'id':u.id,'role':'vendor','name':owner,'phone':phone});
+    await db.from('vendors').insert({'owner_id':u.id,'store_name':business,'address':address,'phone':phone,'store_type':category,'is_open':true,'accepting_orders':true});
+    await load();
+  }
+  Future<void> google() => db.auth.signInWithOAuth(OAuthProvider.google, redirectTo:'com.zenzora.vendor://login-callback/');
+  Future<void> load() async {
+    if (user == null) return;
+    busy = true; error = null; notifyListeners();
+    try {
+      final row = await db.from('vendors').select().eq('owner_id',user!.id).maybeSingle();
+      if (row == null) { store = null; error = 'No vendor store is linked to this login.'; }
+      else {
+        store = Map<String,dynamic>.from(row);
+        await Future.wait([loadOrders(),loadMenu(),loadWallet()]);
+        await orderStream?.cancel();
+        orderStream = db.from('orders').stream(primaryKey:['id']).eq('vendor_id',vendorId).order('created_at').listen((rows) {
+          orders = rows.map((e)=>Map<String,dynamic>.from(e)).toList(); armTimers(); notifyListeners();
+        });
+      }
+    } catch(e) { error = e.toString(); }
+    busy = false; notifyListeners();
+  }
+  Future<void> loadOrders() async { orders=(await db.from('orders').select().eq('vendor_id',vendorId).order('created_at',ascending:false).limit(100)).map((e)=>Map<String,dynamic>.from(e)).toList(); armTimers(); }
+  Future<void> loadMenu() async { menu=(await db.from('menu_items').select().eq('vendor_id',vendorId).order('created_at',ascending:false)).map((e)=>Map<String,dynamic>.from(e)).toList(); }
+  Future<void> loadWallet() async { wallet=await db.from('vendor_wallets').select().eq('vendor_id',vendorId).maybeSingle(); transactions=(await db.from('vendor_transactions').select().eq('vendor_id',vendorId).order('created_at',ascending:false).limit(50)).map((e)=>Map<String,dynamic>.from(e)).toList(); }
+  void armTimers() {
+    for(final o in orders.where((x)=>x['status']=='new')) {
+      final id=o['id'].toString(); if(timers.containsKey(id)) continue;
+      final created=DateTime.tryParse(o['created_at']?.toString()??'')??DateTime.now();
+      final seconds=30-DateTime.now().difference(created).inSeconds;
+      if(seconds<=0) { reject(id,automatic:true); } else { timers[id]=Timer(Duration(seconds:seconds),()=>reject(id,automatic:true)); }
+    }
+    for(final id in timers.keys.toList()) { if(!orders.any((o)=>o['id'].toString()==id && o['status']=='new')) timers.remove(id)?.cancel(); }
+  }
+  Future<void> accept(String id) async { timers.remove(id)?.cancel(); await db.from('orders').update({'status':'preparing','accepted_at':DateTime.now().toIso8601String(),'preparing_at':DateTime.now().toIso8601String()}).eq('id',id).eq('vendor_id',vendorId).eq('status','new'); await loadOrders(); notifyListeners(); }
+  Future<void> reject(String id,{bool automatic=false}) async { timers.remove(id)?.cancel(); await db.from('orders').update({'status':'cancelled','cancelled_at':DateTime.now().toIso8601String(),'cancel_reason':automatic?'Vendor response timeout':'Rejected by vendor'}).eq('id',id).eq('vendor_id',vendorId).eq('status','new'); await loadOrders(); notifyListeners(); }
+  Future<void> ready(String id) async { await db.from('orders').update({'status':'ready_for_pickup','ready_at':DateTime.now().toIso8601String()}).eq('id',id).eq('vendor_id',vendorId); await loadOrders(); notifyListeners(); }
+  Future<void> stock(Map<String,dynamic> item) async { await db.from('menu_items').update({'in_stock':item['in_stock']!=true}).eq('id',item['id']).eq('vendor_id',vendorId); await loadMenu(); notifyListeners(); }
+  Future<void> saveFood({String? id,required String name,required String category,required String desc,required double price,XFile? photo}) async {
+    String? image;
+    if(photo!=null) { final path=vendorId+'/food-'+DateTime.now().millisecondsSinceEpoch.toString()+'.jpg'; await db.storage.from('vendor-menu').uploadBinary(path,await photo.readAsBytes(),fileOptions:const FileOptions(contentType:'image/jpeg',upsert:true)); image=db.storage.from('vendor-menu').getPublicUrl(path); }
+    final data={'name':name,'category':category,'description':desc,'price':price,'in_stock':true,'product_type':'food','department':'food',if(image!=null)'image_url':image};
+    if(id==null) { await db.from('menu_items').insert({...data,'vendor_id':vendorId}); } else { await db.from('menu_items').update(data).eq('id',id).eq('vendor_id',vendorId); }
+    await loadMenu(); notifyListeners();
+  }
+  Future<void> deleteFood(String id) async { await db.from('menu_items').delete().eq('id',id).eq('vendor_id',vendorId); await loadMenu(); notifyListeners(); }
+  Future<void> online(bool value) async { await db.from('vendors').update({'is_open':value,'accepting_orders':value}).eq('id',vendorId).eq('owner_id',user!.id); store={...store!,'is_open':value,'accepting_orders':value}; notifyListeners(); }
+  Future<void> saveSettings(Map<String,dynamic> data) async { await db.from('vendors').update(data).eq('id',vendorId).eq('owner_id',user!.id); await load(); }
+  Future<void> payout(double amount) async { await db.from('withdrawal_requests').insert({'role':'vendor','vendor_id':vendorId,'amount':amount,'bank_name':store?['bank_name'],'account_number':store?['account_number'],'account_name':store?['account_name']}); }
+  @override void dispose(){ orderStream?.cancel(); for(final t in timers.values){t.cancel();} super.dispose(); }
+}
+
+final appRouter=GoRouter(routes:[GoRoute(path:'/',builder:(c,s)=>const Root())]);
+class VendorApp extends StatelessWidget {
+ const VendorApp({super.key});
+ @override Widget build(BuildContext context)=>MaterialApp.router(title:'Zenzora Vendor',debugShowCheckedModeBanner:false,routerConfig:appRouter,
+ theme:ThemeData.dark(useMaterial3:true).copyWith(scaffoldBackgroundColor:bg,colorScheme:ColorScheme.fromSeed(seedColor:green,brightness:Brightness.dark),textTheme:GoogleFonts.poppinsTextTheme(ThemeData.dark().textTheme),cardTheme:CardThemeData(color:panel,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20))),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:panel,border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide.none))));
+}
+class Root extends StatelessWidget { const Root({super.key}); @override Widget build(BuildContext c){final s=c.watch<VendorState>(); if(s.user==null)return const AuthPage(); if(s.busy)return const Scaffold(body:Center(child:CircularProgressIndicator(color:green))); if(s.store==null)return const AuthPage(); return const Shell();}}
+
+class AuthPage extends StatefulWidget { const AuthPage({super.key}); @override State<AuthPage> createState()=>_AuthPageState(); }
+class _AuthPageState extends State<AuthPage>{
+ final form=GlobalKey<FormState>(); final business=TextEditingController(),owner=TextEditingController(),phone=TextEditingController(),email=TextEditingController(),pass=TextEditingController(),address=TextEditingController();
+ bool signup=false,busy=false; String category='restaurant';
+ @override Widget build(BuildContext c)=>Scaffold(body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(22),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:480),child:Form(key:form,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+ const Icon(Icons.storefront,color:green,size:56),const SizedBox(height:12),const Text('Zenzora Vendor',textAlign:TextAlign.center,style:TextStyle(fontSize:27,fontWeight:FontWeight.bold)),const SizedBox(height:6),Text(signup?'Open your store on Zenzora':'Manage your store. Own your hustle.',textAlign:TextAlign.center,style:const TextStyle(color:Colors.white60)),const SizedBox(height:26),
+ if(signup)...[field(business,'Business name'),field(owner,'Owner name'),field(phone,'Phone number'),field(address,'Business address'),DropdownButtonFormField(value:category,decoration:const InputDecoration(labelText:'Business type'),items:const [DropdownMenuItem(value:'restaurant',child:Text('Restaurant')),DropdownMenuItem(value:'supermarket',child:Text('Supermarket')),DropdownMenuItem(value:'grocery',child:Text('Pharmacy / Grocery'))],onChanged:(v)=>setState(()=>category=v??'restaurant'))],
+ field(email,'Email address',type:TextInputType.emailAddress),TextFormField(controller:pass,obscureText:true,decoration:const InputDecoration(labelText:'Password'),validator:(v)=>(v??'').length<6?'At least 6 characters':null),const SizedBox(height:18),
+ FilledButton(style:FilledButton.styleFrom(backgroundColor:green,minimumSize:const Size.fromHeight(50)),onPressed:busy?null:()async{if(!form.currentState!.validate())return;setState(()=>busy=true);try{final s=c.read<VendorState>();if(signup){await s.signup(business.text,owner.text,phone.text,email.text,pass.text,address.text,category);}else{await s.login(email.text,pass.text);}}catch(e){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}if(mounted)setState(()=>busy=false);},child:busy?const CircularProgressIndicator():Text(signup?'Create vendor account':'Log in')),
+ TextButton(onPressed:()=>setState(()=>signup=!signup),child:Text(signup?'Already registered? Log in':'New vendor? Create your store')),
+ OutlinedButton.icon(onPressed:()async{try{await c.read<VendorState>().google();}catch(e){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}},icon:const Icon(Icons.g_mobiledata,size:28),label:const Text('Continue with Google')),
+ ]))))));
+ Widget field(TextEditingController x,String label,{TextInputType type=TextInputType.text})=>Padding(padding:const EdgeInsets.only(bottom:11),child:TextFormField(controller:x,keyboardType:type,decoration:InputDecoration(labelText:label),validator:(v)=>(v??'').trim().isEmpty?'Required':null));
+}
+
+class Shell extends StatefulWidget{const Shell({super.key});@override State<Shell> createState()=>_ShellState();}
+class _ShellState extends State<Shell>{int tab=0;DateTime? back;@override Widget build(BuildContext c){final pages=[const HomePage(),const OrdersPage(),const MenuPage(),const ProfilePage()];return PopScope(canPop:false,onPopInvoked:(did){if(did)return;if(tab!=0){setState(()=>tab=0);return;}final now=DateTime.now();if(back==null||now.difference(back!)>const Duration(seconds:2)){back=now;ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Press back again to exit Zenzora Vendor')));}else{SystemNavigator.pop();}},child:Scaffold(body:IndexedStack(index:tab,children:pages),bottomNavigationBar:NavigationBar(backgroundColor:panel,selectedIndex:tab,indicatorColor:green.withOpacity(.25),onDestinationSelected:(v)=>setState(()=>tab=v),destinations:const[NavigationDestination(icon:Icon(Icons.home_outlined),label:'Home'),NavigationDestination(icon:Icon(Icons.receipt_long),label:'Orders'),NavigationDestination(icon:Icon(Icons.restaurant_menu),label:'Menu'),NavigationDestination(icon:Icon(Icons.person_outline),label:'Profile')])));}}
+
+class HomePage extends StatelessWidget{const HomePage({super.key});@override Widget build(BuildContext c){final s=c.watch<VendorState>();final v=s.store!;final now=DateTime.now();final today=s.orders.where((o){final d=DateTime.tryParse(o['created_at']?.toString()??'');return d!=null&&d.year==now.year&&d.month==now.month&&d.day==now.day;}).toList();final sales=today.where((o)=>o['status']!='cancelled').fold<double>(0,(a,o)=>a+(double.tryParse((o['vendor_net']??o['total']??0).toString())??0));final incoming=s.orders.where((o)=>o['status']=='new').toList();return RefreshIndicator(onRefresh:s.load,child:ListView(padding:const EdgeInsets.all(18),children:[
+ Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Good day,',style:TextStyle(color:Colors.white60)),Text(v['store_name']?.toString()??'Your store',style:const TextStyle(fontSize:21,fontWeight:FontWeight.bold))])),const CircleAvatar(backgroundColor:green,child:Icon(Icons.store,color:Colors.white))]),
+ const SizedBox(height:16),Container(padding:const EdgeInsets.symmetric(horizontal:14,vertical:8),decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(18)),child:Row(children:[Icon(Icons.circle,size:10,color:v['is_open']==true?green:Colors.red),const SizedBox(width:8),Expanded(child:Text(v['is_open']==true?'Online · accepting orders':'Offline · orders paused')),Switch(value:v['is_open']==true,activeColor:green,onChanged:s.online)])),
+ const SizedBox(height:14),GridView.count(crossAxisCount:2,shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisSpacing:10,mainAxisSpacing:10,childAspectRatio:1.6,children:[
+ metric('Today sales',naira.format(sales),Icons.trending_up),metric('Today orders',today.length.toString(),Icons.receipt_long),metric('Rating','★ '+(v['rating']??'0.0').toString(),Icons.star),metric('Wallet',naira.format(s.wallet?['available_balance']??0),Icons.account_balance_wallet)]),
+ const SizedBox(height:20),Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[const Text('Incoming orders',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),Text(incoming.length.toString()+' new',style:const TextStyle(color:green))]),
+ const SizedBox(height:8),if(incoming.isEmpty)const Empty(icon:Icons.inbox_outlined,text:'No new orders. You are all caught up.'),...incoming.take(3).map((o)=>OrderCard(order:o)),
+ const SizedBox(height:18),const Text('Quick actions',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),Wrap(spacing:8,children:[ActionChip(avatar:const Icon(Icons.add,color:green),label:const Text('Add food'),onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const FoodEditor()))),ActionChip(avatar:const Icon(Icons.wallet,color:green),label:const Text('Wallet'),onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const WalletPage())))]),
+ const SizedBox(height:20),const Text('Sales · last 7 days',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),SizedBox(height:170,child:SalesGraph(orders:s.orders)),
+ ]));}}
+Widget metric(String label,String value,IconData icon)=>Container(padding:const EdgeInsets.all(13),decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(18)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Icon(icon,color:green),Text(value,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:18)),Text(label,style:const TextStyle(color:Colors.white60,fontSize:12))]));
+class SalesGraph extends StatelessWidget{const SalesGraph({super.key,required this.orders});final List<Map<String,dynamic>> orders;@override Widget build(BuildContext c){final now=DateTime.now();final vals=List.generate(7,(i){final d=DateTime(now.year,now.month,now.day).subtract(Duration(days:6-i));return orders.where((o){final x=DateTime.tryParse(o['created_at']?.toString()??'');return x!=null&&x.year==d.year&&x.month==d.month&&x.day==d.day&&o['status']!='cancelled';}).fold<double>(0,(a,o)=>a+(double.tryParse((o['vendor_net']??o['total']??0).toString())??0));});final max=vals.fold<double>(1,(a,b)=>a>b?a:b);return BarChart(BarChartData(maxY:max*1.2,borderData:FlBorderData(show:false),gridData:const FlGridData(show:false),titlesData:FlTitlesData(leftTitles:const AxisTitles(sideTitles:SideTitles(showTitles:false)),topTitles:const AxisTitles(sideTitles:SideTitles(showTitles:false)),rightTitles:const AxisTitles(sideTitles:SideTitles(showTitles:false)),bottomTitles:AxisTitles(sideTitles:SideTitles(showTitles:true,getTitlesWidget:(v,m)=>Padding(padding:const EdgeInsets.only(top:6),child:Text(DateFormat('E').format(now.subtract(Duration(days:6-v.toInt()))),style:const TextStyle(fontSize:10,color:Colors.white54)))))),barGroups:vals.asMap().entries.map((e)=>BarChartGroupData(x:e.key,barRods:[BarChartRodData(toY:e.value,color:green,width:14,borderRadius:BorderRadius.circular(4))])).toList()));}}
+
+class OrdersPage extends StatelessWidget{const OrdersPage({super.key});@override Widget build(BuildContext c){final s=c.watch<VendorState>();final groups={'New':['new'],'Preparing':['preparing'],'Ready':['ready_for_pickup','ready_for_rider'],'Completed':['picked_up','delivered'],'Cancelled':['cancelled']};return DefaultTabController(length:5,child:Scaffold(appBar:AppBar(title:const Text('Orders'),backgroundColor:bg,bottom:TabBar(isScrollable:true,tabs:groups.keys.map((x)=>Tab(text:x)).toList())),body:TabBarView(children:groups.values.map((states){final list=s.orders.where((o)=>states.contains(o['status'])).toList();return list.isEmpty?const Empty(icon:Icons.receipt_long,text:'No orders here yet.'):RefreshIndicator(onRefresh:s.loadOrders,child:ListView(padding:const EdgeInsets.all(14),children:list.map((o)=>OrderCard(order:o)).toList()));}).toList())));}}
+class OrderCard extends StatelessWidget{const OrderCard({super.key,required this.order});final Map<String,dynamic> order;@override Widget build(BuildContext c){final s=c.read<VendorState>();final status=order['status']?.toString()??'new';final created=DateTime.tryParse(order['created_at']?.toString()??'');final remain=created==null?0:(30-DateTime.now().difference(created).inSeconds).clamp(0,30);final items=order['items'] is List?order['items'] as List:[];final ref=order['order_number']?.toString()??order['id'].toString().substring(0,8);return Container(margin:const EdgeInsets.only(bottom:12),padding:const EdgeInsets.all(15),decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(18),border:Border.all(color:status=='new'?green.withOpacity(.5):Colors.white10)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+ Row(children:[Expanded(child:Text('#Z-'+ref,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16))),Text(status.replaceAll('_',' ').toUpperCase(),style:const TextStyle(color:green,fontSize:10))]),
+ Text(order['customer_name']?.toString()??'Customer'),if(created!=null)Text(DateFormat('h:mm a').format(created),style:const TextStyle(color:Colors.white54,fontSize:11)),const Divider(color:Colors.white12),
+ ...items.map((x){final m=x is Map?x:{};return Text((m['quantity']??m['qty']??1).toString()+'× '+(m['name']??m['title']??'Item').toString());}),
+ Text(order['delivery_address']?.toString()??'Address unavailable',style:const TextStyle(color:Colors.white60,fontSize:12)),const SizedBox(height:8),Row(children:[const Text('Total'),const Spacer(),Text(naira.format(order['total']??0),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))]),
+ if(status=='new')...[
+ Text('Auto-reject in '+remain.toString()+'s',style:const TextStyle(color:Colors.amber,fontSize:12)),Row(children:[Expanded(child:OutlinedButton(onPressed:()=>s.reject(order['id'].toString()),child:const Text('Reject'))),const SizedBox(width:8),Expanded(child:FilledButton(style:FilledButton.styleFrom(backgroundColor:green),onPressed:(){SystemSound.play(SystemSoundType.alert);HapticFeedback.heavyImpact();s.accept(order['id'].toString());},child:const Text('Accept')))]),
+ ]else if(status=='preparing')SizedBox(width:double.infinity,child:FilledButton(style:FilledButton.styleFrom(backgroundColor:green),onPressed:()=>s.ready(order['id'].toString()),child:const Text('Mark ready for rider'))),
+ ]));}}
+
+class MenuPage extends StatelessWidget{const MenuPage({super.key});@override Widget build(BuildContext c){final s=c.watch<VendorState>();return Scaffold(appBar:AppBar(title:const Text('Menu'),backgroundColor:bg,actions:[IconButton(onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const FoodEditor())),icon:const Icon(Icons.add_circle,color:green,size:28))]),body:s.menu.isEmpty?const Empty(icon:Icons.restaurant_menu,text:'Add your first menu item.'):RefreshIndicator(onRefresh:s.loadMenu,child:ListView(padding:const EdgeInsets.all(14),children:s.menu.map((x)=>FoodTile(item:x)).toList())));}}
+class FoodTile extends StatelessWidget{const FoodTile({super.key,required this.item});final Map<String,dynamic> item;@override Widget build(BuildContext c){final s=c.read<VendorState>();final url=item['image_url']?.toString();return Container(margin:const EdgeInsets.only(bottom:10),padding:const EdgeInsets.all(9),decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(17)),child:Row(children:[ClipRRect(borderRadius:BorderRadius.circular(12),child:CachedNetworkImage(imageUrl:url?.isNotEmpty==true?url!:fallbackFood,width:72,height:72,fit:BoxFit.cover,errorWidget:(_,__,___)=>Image.network(fallbackFood,width:72,height:72,fit:BoxFit.cover))),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(item['name']?.toString()??'Food',style:const TextStyle(fontWeight:FontWeight.bold)),Text(item['category']?.toString()??'Main Dishes',style:const TextStyle(color:Colors.white54,fontSize:11)),Text(naira.format(item['price']??0),style:const TextStyle(color:green,fontWeight:FontWeight.bold))])),Column(children:[Switch(value:item['in_stock']==true,activeColor:green,onChanged:(_)=>s.stock(item)),PopupMenuButton<String>(onSelected:(v){if(v=='edit')Navigator.push(c,MaterialPageRoute(builder:(_)=>FoodEditor(item:item)));if(v=='delete')s.deleteFood(item['id'].toString());},itemBuilder:(_)=>const[PopupMenuItem(value:'edit',child:Text('Edit')),PopupMenuItem(value:'delete',child:Text('Delete'))])]) ]));}}
+class FoodEditor extends StatefulWidget{const FoodEditor({super.key,this.item});final Map<String,dynamic>? item;@override State<FoodEditor> createState()=>_FoodEditorState();}
+class _FoodEditorState extends State<FoodEditor>{final name=TextEditingController(),desc=TextEditingController(),price=TextEditingController();String category='Main Dishes';XFile? photo;bool busy=false;@override void initState(){super.initState();final x=widget.item;if(x!=null){name.text=x['name']?.toString()??'';desc.text=x['description']?.toString()??'';price.text=x['price']?.toString()??'';category=x['category']?.toString()??category;}}@override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:Text(widget.item==null?'Add food':'Edit food'),backgroundColor:bg),body:ListView(padding:const EdgeInsets.all(18),children:[OutlinedButton.icon(onPressed:()async{final p=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:82);if(p!=null)setState(()=>photo=p);},icon:const Icon(Icons.photo),label:Text(photo==null?'Choose food photo':'Photo selected')),const SizedBox(height:12),TextField(controller:name,decoration:const InputDecoration(labelText:'Food name')),const SizedBox(height:12),TextField(controller:desc,decoration:const InputDecoration(labelText:'Description'),maxLines:3),const SizedBox(height:12),TextField(controller:price,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Price (₦)')),const SizedBox(height:12),DropdownButtonFormField(value:category,decoration:const InputDecoration(labelText:'Category'),items:['Main Dishes','Beans','Protein','Swallow','Soup','Soft Drink','Groceries'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(v)=>setState(()=>category=v??'Main Dishes')),const SizedBox(height:20),FilledButton(style:FilledButton.styleFrom(backgroundColor:green),onPressed:busy?null:()async{final p=double.tryParse(price.text);if(name.text.trim().isEmpty||p==null||p<=0){ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Enter a food name and valid price.')));return;}setState(()=>busy=true);try{await c.read<VendorState>().saveFood(id:widget.item?['id']?.toString(),name:name.text,category:category,desc:desc.text,price:p,photo:photo);if(c.mounted)Navigator.pop(c);}catch(e){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}if(mounted)setState(()=>busy=false);},child:Text(busy?'Saving...':'Save food'))]));}}
+
+class ProfilePage extends StatelessWidget{const ProfilePage({super.key});@override Widget build(BuildContext c){final s=c.watch<VendorState>();final v=s.store!;return Scaffold(appBar:AppBar(title:const Text('Profile'),backgroundColor:bg),body:ListView(padding:const EdgeInsets.all(18),children:[CircleAvatar(radius:38,backgroundColor:green,child:const Icon(Icons.store,size:34)),const SizedBox(height:12),Center(child:Text(v['store_name']?.toString()??'Store',style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold))),ListTile(leading:const Icon(Icons.account_balance_wallet,color:green),title:const Text('Wallet & payouts'),trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const WalletPage()))),ListTile(leading:const Icon(Icons.store_mall_directory,color:green),title:const Text('Store info, hours & bank details'),trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const SettingsPage()))),ListTile(leading:const Icon(Icons.support_agent,color:green),title:const Text('Support')),ListTile(leading:const Icon(Icons.logout,color:Colors.red),title:const Text('Sign out'),onTap:()=>db.auth.signOut())]));}}
+class SettingsPage extends StatefulWidget{const SettingsPage({super.key});@override State<SettingsPage> createState()=>_SettingsPageState();}
+class _SettingsPageState extends State<SettingsPage>{late final s=context.read<VendorState>();late final address=TextEditingController(text:s.store?['address']?.toString()??'');late final phone=TextEditingController(text:s.store?['phone']?.toString()??'');late final open=TextEditingController(text:s.store?['open_time']?.toString()??'09:00');late final close=TextEditingController(text:s.store?['close_time']?.toString()??'22:00');late final bank=TextEditingController(text:s.store?['bank_name']?.toString()??'');late final acct=TextEditingController(text:s.store?['account_number']?.toString()??'');late final holder=TextEditingController(text:s.store?['account_name']?.toString()??'');@override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Store settings'),backgroundColor:bg),body:ListView(padding:const EdgeInsets.all(18),children:[for(final pair in [[address,'Address'],[phone,'Phone'],[open,'Opening time'],[close,'Closing time'],[bank,'Bank name'],[acct,'Account number'],[holder,'Account name']])... [TextField(controller:pair[0] as TextEditingController,decoration:InputDecoration(labelText:pair[1] as String)),const SizedBox(height:12)],FilledButton(style:FilledButton.styleFrom(backgroundColor:green),onPressed:()async{await s.saveSettings({'address':address.text,'phone':phone.text,'open_time':open.text,'close_time':close.text,'bank_name':bank.text,'account_number':acct.text,'account_name':holder.text});if(c.mounted)Navigator.pop(c);},child:const Text('Save changes'))]));}
+
+class WalletPage extends StatefulWidget{const WalletPage({super.key});@override State<WalletPage> createState()=>_WalletPageState();}
+class _WalletPageState extends State<WalletPage>{bool show=true;@override Widget build(BuildContext c){final s=c.watch<VendorState>();return Scaffold(appBar:AppBar(title:const Text('Vendor wallet'),backgroundColor:bg),body:RefreshIndicator(onRefresh:s.loadWallet,child:ListView(padding:const EdgeInsets.all(18),children:[Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(gradient:const LinearGradient(colors:[darkGreen,green]),borderRadius:BorderRadius.circular(20)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[const Expanded(child:Text('Available balance')),IconButton(onPressed:()=>setState(()=>show=!show),icon:Icon(show?Icons.visibility:Icons.visibility_off))]),Text(show?naira.format(s.wallet?['available_balance']??0):'₦ ••••••',style:const TextStyle(fontSize:29,fontWeight:FontWeight.bold)),Text('Total earned: '+naira.format(s.wallet?['total_earned']??0))])),const SizedBox(height:12),FilledButton(style:FilledButton.styleFrom(backgroundColor:green),onPressed:()=>showDialog(context:c,builder:(_)=>const PayoutDialog()),child:const Text('Request payout')),const SizedBox(height:18),const Text('Transactions',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold)),if(s.transactions.isEmpty)const Empty(icon:Icons.receipt_long,text:'Transactions will appear here.'),...s.transactions.map((x)=>ListTile(leading:const Icon(Icons.swap_horiz,color:green),title:Text(x['type']?.toString()??'Transaction'),subtitle:Text(x['created_at']?.toString()??''),trailing:Text(naira.format(x['amount']??0))))])));}}
+class PayoutDialog extends StatefulWidget{const PayoutDialog({super.key});@override State<PayoutDialog> createState()=>_PayoutDialogState();}
+class _PayoutDialogState extends State<PayoutDialog>{final amount=TextEditingController();@override Widget build(BuildContext c)=>AlertDialog(backgroundColor:panel,title:const Text('Request payout'),content:TextField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Amount (₦)')),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),FilledButton(onPressed:()async{final v=double.tryParse(amount.text);final s=c.read<VendorState>();final balance=double.tryParse(s.wallet?['available_balance']?.toString()??'0')??0;if(v==null||v<=0||v>balance){ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Enter an amount within your balance.')));return;}try{await s.payout(v);if(c.mounted)Navigator.pop(c);}catch(e){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text('Payout request blocked by database permissions: '+e.toString())));}},style:FilledButton.styleFrom(backgroundColor:green),child:const Text('Submit request'))]);}
+
+class Empty extends StatelessWidget{const Empty({super.key,required this.icon,required this.text});final IconData icon;final String text;@override Widget build(BuildContext c)=>Center(child:Padding(padding:const EdgeInsets.all(30),child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(icon,color:green,size:42),const SizedBox(height:10),Text(text,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white60))])));}
