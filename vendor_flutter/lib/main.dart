@@ -43,11 +43,12 @@ class VendorState extends ChangeNotifier {
     if (user != null) load();
   }
   Future<void> login(String email,String pass) async { await db.auth.signInWithPassword(email: email.trim(), password: pass); }
-  Future<void> signup(String business,String owner,String phone,String email,String pass,String address,String category) async {
+  Future<void> signup(String business,String owner,String phone,String email,String pass,String address,String category,String cac,XFile? photo) async {
     final r = await db.auth.signUp(email: email.trim(), password: pass, data: {'full_name':owner,'role':'vendor'});
     final u = r.user; if (u == null) throw Exception('Could not create account');
     await db.from('profiles').upsert({'id':u.id,'role':'vendor','name':owner,'phone':phone});
-    await db.from('vendors').insert({'owner_id':u.id,'store_name':business,'address':address,'phone':phone,'store_type':category,'is_open':true,'accepting_orders':true});
+    final created = await db.from('vendors').insert({'owner_id':u.id,'store_name':business,'address':address,'phone':phone,'store_type':category,'cac_number':cac,'is_open':true,'accepting_orders':true}).select('id').single();
+    if (photo != null) { final path=created['id'].toString()+'/store-'+DateTime.now().millisecondsSinceEpoch.toString()+'.jpg'; await db.storage.from('vendor-menu-images').uploadBinary(path,await photo.readAsBytes(),fileOptions:const FileOptions(contentType:'image/jpeg',upsert:true)); final url=db.storage.from('vendor-menu-images').getPublicUrl(path); await db.from('vendors').update({'store_logo_url':url}).eq('id',created['id']); }
     await load();
   }
   Future<void> google() async { await db.auth.signInWithOAuth(OAuthProvider.google, redirectTo:'com.zenzora.vendor://login-callback/'); }
@@ -86,7 +87,7 @@ class VendorState extends ChangeNotifier {
   Future<void> stock(Map<String,dynamic> item) async { await db.from('menu_items').update({'in_stock':item['in_stock']!=true}).eq('id',item['id']).eq('vendor_id',vendorId); await loadMenu(); notifyListeners(); }
   Future<void> saveFood({String? id,required String name,required String category,required String desc,required double price,XFile? photo}) async {
     String? image;
-    if(photo!=null) { final path=vendorId+'/food-'+DateTime.now().millisecondsSinceEpoch.toString()+'.jpg'; await db.storage.from('vendor-menu').uploadBinary(path,await photo.readAsBytes(),fileOptions:const FileOptions(contentType:'image/jpeg',upsert:true)); image=db.storage.from('vendor-menu').getPublicUrl(path); }
+    if(photo!=null) { final path=vendorId+'/food-'+DateTime.now().millisecondsSinceEpoch.toString()+'.jpg'; await db.storage.from('vendor-menu-images').uploadBinary(path,await photo.readAsBytes(),fileOptions:const FileOptions(contentType:'image/jpeg',upsert:true)); image=db.storage.from('vendor-menu-images').getPublicUrl(path); }
     final data={'name':name,'category':category,'description':desc,'price':price,'in_stock':true,'product_type':'food','department':'food',if(image!=null)'image_url':image};
     if(id==null) { await db.from('menu_items').insert({...data,'vendor_id':vendorId}); } else { await db.from('menu_items').update(data).eq('id',id).eq('vendor_id',vendorId); }
     await loadMenu(); notifyListeners();
@@ -108,13 +109,13 @@ class Root extends StatelessWidget { const Root({super.key}); @override Widget b
 
 class AuthPage extends StatefulWidget { const AuthPage({super.key}); @override State<AuthPage> createState()=>_AuthPageState(); }
 class _AuthPageState extends State<AuthPage>{
- final form=GlobalKey<FormState>(); final business=TextEditingController(),owner=TextEditingController(),phone=TextEditingController(),email=TextEditingController(),pass=TextEditingController(),address=TextEditingController();
- bool signup=false,busy=false; String category='restaurant';
+ final form=GlobalKey<FormState>(); final business=TextEditingController(),owner=TextEditingController(),phone=TextEditingController(),email=TextEditingController(),pass=TextEditingController(),address=TextEditingController(),cac=TextEditingController();
+ bool signup=false,busy=false; String category='restaurant'; XFile? storePhoto;
  @override Widget build(BuildContext c)=>Scaffold(body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(22),child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:480),child:Form(key:form,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
  const Icon(Icons.storefront,color:green,size:56),const SizedBox(height:12),const Text('Zenzora Vendor',textAlign:TextAlign.center,style:TextStyle(fontSize:27,fontWeight:FontWeight.bold)),const SizedBox(height:6),Text(signup?'Open your store on Zenzora':'Manage your store. Own your hustle.',textAlign:TextAlign.center,style:const TextStyle(color:Colors.white60)),const SizedBox(height:26),
- if(signup)...[field(business,'Business name'),field(owner,'Owner name'),field(phone,'Phone number'),field(address,'Business address'),DropdownButtonFormField(value:category,decoration:const InputDecoration(labelText:'Business type'),items:const [DropdownMenuItem(value:'restaurant',child:Text('Restaurant')),DropdownMenuItem(value:'supermarket',child:Text('Supermarket')),DropdownMenuItem(value:'grocery',child:Text('Pharmacy / Grocery'))],onChanged:(v)=>setState(()=>category=v??'restaurant'))],
+ if(signup)...[field(business,'Business name'),field(owner,'Owner name'),field(phone,'Phone number'),field(cac,'CAC registration number'),field(address,'Business address'),OutlinedButton.icon(onPressed:()async{final p=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:82);if(p!=null)setState(()=>storePhoto=p);},icon:const Icon(Icons.photo),label:Text(storePhoto==null?'Upload store photo':'Store photo selected')),DropdownButtonFormField(value:category,decoration:const InputDecoration(labelText:'Business type'),items:const [DropdownMenuItem(value:'restaurant',child:Text('Restaurant')),DropdownMenuItem(value:'supermarket',child:Text('Supermarket')),DropdownMenuItem(value:'grocery',child:Text('Pharmacy / Grocery'))],onChanged:(v)=>setState(()=>category=v??'restaurant'))],
  field(email,'Email address',type:TextInputType.emailAddress),TextFormField(controller:pass,obscureText:true,decoration:const InputDecoration(labelText:'Password'),validator:(v)=>(v??'').length<6?'At least 6 characters':null),const SizedBox(height:18),
- FilledButton(style:FilledButton.styleFrom(backgroundColor:green,minimumSize:const Size.fromHeight(50)),onPressed:busy?null:()async{if(!form.currentState!.validate())return;setState(()=>busy=true);try{final s=c.read<VendorState>();if(signup){await s.signup(business.text,owner.text,phone.text,email.text,pass.text,address.text,category);}else{await s.login(email.text,pass.text);}}catch(e){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}if(mounted)setState(()=>busy=false);},child:busy?const CircularProgressIndicator():Text(signup?'Create vendor account':'Log in')),
+ FilledButton(style:FilledButton.styleFrom(backgroundColor:green,minimumSize:const Size.fromHeight(50)),onPressed:busy?null:()async{if(!form.currentState!.validate())return;setState(()=>busy=true);try{final s=c.read<VendorState>();if(signup){await s.signup(business.text,owner.text,phone.text,email.text,pass.text,address.text,category,cac.text,storePhoto);}else{await s.login(email.text,pass.text);}}catch(e){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}if(mounted)setState(()=>busy=false);},child:busy?const CircularProgressIndicator():Text(signup?'Create vendor account':'Log in')),
  TextButton(onPressed:()=>setState(()=>signup=!signup),child:Text(signup?'Already registered? Log in':'New vendor? Create your store')),
  OutlinedButton.icon(onPressed:()async{try{await c.read<VendorState>().google();}catch(e){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}},icon:const Icon(Icons.g_mobiledata,size:28),label:const Text('Continue with Google')),
  ]))))));
