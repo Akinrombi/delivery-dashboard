@@ -44,8 +44,9 @@ class VendorState extends ChangeNotifier {
   }
   Future<void> login(String email,String pass) async { await db.auth.signInWithPassword(email: email.trim(), password: pass); }
   Future<void> signup(String business,String owner,String phone,String email,String pass,String address,String category,String cac,XFile? photo) async {
-    final r = await db.auth.signUp(email: email.trim(), password: pass, data: {'full_name':owner,'role':'vendor'});
+    final r = await db.auth.signUp(email: email.trim(), password: pass, data: {'full_name':owner,'role':'vendor','business_name':business,'business_phone':phone,'business_address':address,'store_type':category,'cac_number':cac});
     final u = r.user; if (u == null) throw Exception('Could not create account');
+    if (r.session == null) return; // Email confirmation is enabled: finish store creation after the first confirmed login.
     await db.from('profiles').upsert({'id':u.id,'role':'vendor','name':owner,'phone':phone});
     final created = await db.from('vendors').insert({'owner_id':u.id,'store_name':business,'address':address,'phone':phone,'store_type':category,'cac_number':cac,'is_open':true,'accepting_orders':true}).select('id').single();
     if (photo != null) { final path=created['id'].toString()+'/store-'+DateTime.now().millisecondsSinceEpoch.toString()+'.jpg'; await db.storage.from('vendor-menu-images').uploadBinary(path,await photo.readAsBytes(),fileOptions:const FileOptions(contentType:'image/jpeg',upsert:true)); final url=db.storage.from('vendor-menu-images').getPublicUrl(path); await db.from('vendors').update({'store_logo_url':url}).eq('id',created['id']); }
@@ -56,14 +57,23 @@ class VendorState extends ChangeNotifier {
     if (user == null) return;
     busy = true; error = null; notifyListeners();
     try {
-      final row = await db.from('vendors').select().eq('owner_id',user!.id).maybeSingle();
+      var row = await db.from('vendors').select().eq('owner_id',user!.id).maybeSingle();
+      if (row == null && user!.userMetadata?['role'] == 'vendor' && user!.userMetadata?['business_name'] != null) {
+        final m=user!.userMetadata!;
+        await db.from('profiles').upsert({'id':user!.id,'role':'vendor','name':m['full_name']??'Vendor','phone':m['business_phone']??''});
+        row=await db.from('vendors').insert({'owner_id':user!.id,'store_name':m['business_name'],'address':m['business_address']??'','phone':m['business_phone']??'','store_type':m['store_type']??'restaurant','cac_number':m['cac_number']??'','is_open':true,'accepting_orders':true}).select().single();
+      }
       if (row == null) { store = null; error = 'No vendor store is linked to this login.'; }
       else {
         store = Map<String,dynamic>.from(row);
         await Future.wait([loadOrders(),loadMenu(),loadWallet()]);
         await orderStream?.cancel();
         orderStream = db.from('orders').stream(primaryKey:['id']).eq('vendor_id',vendorId).order('created_at').listen((rows) {
-          orders = rows.map((e)=>Map<String,dynamic>.from(e)).toList(); armTimers(); notifyListeners();
+          final oldIds=orders.map((o)=>o['id'].toString()).toSet();
+          final incoming=rows.where((o)=>o['status']=='new' && !oldIds.contains(o['id'].toString())).toList();
+          orders = rows.map((e)=>Map<String,dynamic>.from(e)).toList(); armTimers();
+          if(incoming.isNotEmpty){ SystemSound.play(SystemSoundType.alert); HapticFeedback.heavyImpact(); }
+          notifyListeners();
         });
       }
     } catch(e) { error = e.toString(); }
