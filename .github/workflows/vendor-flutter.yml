@@ -30,7 +30,7 @@ jobs:
           test -n "${{ secrets.SUPABASE_URL }}" || (echo "Missing SUPABASE_URL secret" && exit 1)
           test -n "${{ secrets.SUPABASE_ANON_KEY }}" || (echo "Missing SUPABASE_ANON_KEY secret" && exit 1)
       - name: Generate Android project
-        run: flutter create --platforms=android --project-name zenzora_vendor .
+        run: flutter create --platforms=android --project-name vendor --org com.zenzora .
       - name: Resolve dependencies
         run: flutter pub get
       - name: Analyze
