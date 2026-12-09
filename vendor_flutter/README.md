@@ -9,7 +9,7 @@ flutter pub get
 flutter run --dart-define=SUPABASE_URL=https://glkutdkwbrjpiuqcmgwe.supabase.co --dart-define=SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
 ```
 
-Never put a service-role key in the app. GitHub Actions reads repository secrets SUPABASE_URL and SUPABASE_ANON_KEY.
+Never put a service-role key in the app. GitHub Actions reads the repository secret SUPABASE_ANON_KEY. The Supabase project URL is configured in the workflow.
 
 ## Build
 Push to flutter-vendor or run the Zenzora Vendor Flutter APK workflow manually. It generates Android files and uploads zenzora-vendor-debug-apk.
