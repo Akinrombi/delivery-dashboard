@@ -113,7 +113,7 @@ final appRouter=GoRouter(routes:[GoRoute(path:'/',builder:(c,s)=>const Root())])
 class VendorApp extends StatelessWidget {
  const VendorApp({super.key});
  @override Widget build(BuildContext context)=>MaterialApp.router(title:'Zenzora Vendor',debugShowCheckedModeBanner:false,routerConfig:appRouter,
- theme:ThemeData.dark(useMaterial3:true).copyWith(scaffoldBackgroundColor:bg,colorScheme:ColorScheme.fromSeed(seedColor:green,brightness:Brightness.dark),textTheme:GoogleFonts.poppinsTextTheme(ThemeData.dark().textTheme),cardTheme:CardTheme(color:panel,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20))),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:panel,border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide.none))));
+ theme:ThemeData.dark(useMaterial3:true).copyWith(scaffoldBackgroundColor:bg,colorScheme:ColorScheme.fromSeed(seedColor:green,brightness:Brightness.dark),textTheme:GoogleFonts.poppinsTextTheme(ThemeData.dark().textTheme),cardTheme:CardThemeData(color:panel,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20))),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:panel,border:OutlineInputBorder(borderRadius:BorderRadius.circular(14),borderSide:BorderSide.none))));
 }
 class Root extends StatelessWidget { const Root({super.key}); @override Widget build(BuildContext c){final s=c.watch<VendorState>(); if(s.user==null)return const AuthPage(); if(s.busy)return const Scaffold(body:Center(child:CircularProgressIndicator(color:green))); if(s.store==null)return const AuthPage(); return const Shell();}}
 
