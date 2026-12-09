@@ -19,8 +19,8 @@ vendors, profiles, orders, menu_items, vendor_wallets, vendor_transactions and w
 
 ## Setup still required
 - Enable Google provider and configure the OAuth client and redirect URI in Supabase before Google login will work.
-- Create Storage buckets vendor-menu and vendor-stores with authenticated owner-scoped upload policies before uploading photos.
-- The current database only exposes vendor wallet read and payout-request read policies. Add a secure owner-scoped INSERT policy for vendor payout requests before enabling payouts.
+- Uses the existing public vendor-menu-images bucket and owner-scoped policies for both menu and store photos.
+- Added a secure owner-scoped payout-request INSERT policy which checks the available balance and pending requests. Requests still require admin processing; the app does not transfer funds.
 - Realtime order updates work in-app. Customer push notifications need a server-side notification provider/function; this client does not falsely report that a push was sent.
 - A 30-second timeout marks a new order cancelled with a Vendor response timeout reason. Verify the operational policy with the team before using this in production.
 
