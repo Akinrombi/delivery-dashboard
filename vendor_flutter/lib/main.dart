@@ -128,7 +128,7 @@ class _AuthPageState extends State<AuthPage>{
  FilledButton(style:FilledButton.styleFrom(backgroundColor:green,minimumSize:const Size.fromHeight(50)),onPressed:busy?null:()async{if(!form.currentState!.validate())return;setState(()=>busy=true);try{final s=c.read<VendorState>();if(signup){await s.signup(business.text,owner.text,phone.text,email.text,pass.text,address.text,category,cac.text,storePhoto);}else{await s.login(email.text,pass.text);}}catch(e){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}if(mounted)setState(()=>busy=false);},child:busy?const CircularProgressIndicator():Text(signup?'Create vendor account':'Log in')),
  TextButton(onPressed:()=>setState(()=>signup=!signup),child:Text(signup?'Already registered? Log in':'New vendor? Create your store')),
  OutlinedButton.icon(onPressed:()async{try{await c.read<VendorState>().google();}catch(e){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}},icon:const Icon(Icons.g_mobiledata,size:28),label:const Text('Continue with Google')),
- ]))))));
+ ])))))));
  Widget field(TextEditingController x,String label,{TextInputType type=TextInputType.text})=>Padding(padding:const EdgeInsets.only(bottom:11),child:TextFormField(controller:x,keyboardType:type,decoration:InputDecoration(labelText:label),validator:(v)=>(v??'').trim().isEmpty?'Required':null));
 }
 
