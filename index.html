@@ -2149,8 +2149,8 @@ function statusLabel(status){
 
   const labels = {
     new:"New",
-    vendor_accepted:"Accepted",
-    ready_for_pickup:"Ready for pickup",
+    preparing:"Accepted",
+    ready_for_rider:"Ready for pickup",
     rider_accepted:"Rider accepted",
     arrived_pickup:"Rider arrived",
     picked_up:"Picked up",
@@ -2171,12 +2171,12 @@ function statusClass(status){
     return "status-new";
   }
 
-  if(status === "vendor_accepted"){
+  if(status === "preparing"){
     return "status-accepted";
   }
 
   if(
-    status === "ready_for_pickup" ||
+    status === "ready_for_rider" ||
     status === "rider_accepted" ||
     status === "arrived_pickup" ||
     status === "picked_up" ||
@@ -3116,7 +3116,7 @@ function orderActionHtml(order){
     actions += `
       <button
         class="btn btn-primary btn-small"
-        onclick="updateOrder('${order.id}','vendor_accepted')"
+        onclick="updateOrder('${order.id}','preparing')"
       >
         Accept
       </button>
@@ -3131,12 +3131,12 @@ function orderActionHtml(order){
 
   }
 
-  else if(status === "vendor_accepted"){
+  else if(status === "preparing"){
 
     actions += `
       <button
         class="btn btn-primary btn-small"
-        onclick="updateOrder('${order.id}','ready_for_pickup')"
+        onclick="updateOrder('${order.id}','ready_for_rider')"
       >
         Food Ready
       </button>
@@ -3144,7 +3144,7 @@ function orderActionHtml(order){
 
   }
 
-  else if(status === "ready_for_pickup"){
+  else if(status === "ready_for_rider"){
 
     actions += `
       <span class="status-pill status-ready">Waiting for rider</span>
@@ -3183,7 +3183,7 @@ function orderActionHtml(order){
 
 
 function autoReadyHint(order){
-  if(!order || !["new","vendor_accepted"].includes(order.status) || order.rider_id) return "";
+  if(!order || !["new","preparing"].includes(order.status) || order.rider_id) return "";
   const createdAt = new Date(order.created_at || 0).getTime();
   if(!Number.isFinite(createdAt) || createdAt <= 0) return "";
   const remaining = 30 * 60 * 1000 - (Date.now() - createdAt);
@@ -3517,9 +3517,9 @@ async function updateOrder(orderId,status){
 
 
     toast(
-      status === "vendor_accepted"
+      status === "preparing"
         ? "Order accepted."
-        : status === "ready_for_pickup"
+        : status === "ready_for_rider"
           ? "Order marked ready for pickup."
           : status === "cancelled"
             ? "Order cancelled."
@@ -3797,12 +3797,12 @@ const ORDER_TIMELINE = [
   },
 
   {
-    status:"vendor_accepted",
+    status:"preparing",
     label:"Restaurant accepted"
   },
 
   {
-    status:"ready_for_pickup",
+    status:"ready_for_rider",
     label:"Food ready for pickup"
   },
 
@@ -3840,12 +3840,12 @@ const TIMELINE_TIMESTAMPS = {
     "created_at"
   ],
 
-  vendor_accepted:[
-    "vendor_accepted_at"
+  preparing:[
+    "preparing_at"
   ],
 
-  ready_for_pickup:[
-    "ready_for_pickup_at",
+  ready_for_rider:[
+    "ready_at",
     "ready_at"
   ],
 
@@ -4461,8 +4461,8 @@ function updateDashboard(){
 
   const pendingStatuses = [
     "new",
-    "vendor_accepted",
-    "ready_for_pickup",
+    "preparing",
+    "ready_for_rider",
     "rider_accepted",
     "arrived_pickup",
     "picked_up",
