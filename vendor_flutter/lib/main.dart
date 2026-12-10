@@ -103,7 +103,7 @@ class VendorState extends ChangeNotifier {
     for(final id in timers.keys.toList()) { if(!orders.any((o)=>o['id'].toString()==id && o['status']=='new')) timers.remove(id)?.cancel(); }
   }
   Future<void> _orderAction(String id,String action,{String? reason}) async { if(!busyOrderIds.add(id)) return; notifyListeners(); try { await db.rpc('vendor_update_order_status',params:{'p_order_id':id,'p_action':action,'p_reason':reason}); await loadOrders(); } finally { busyOrderIds.remove(id); notifyListeners(); } }
-  Future<void> accept(String id) async { timers.remove(id)?.cancel(); await _orderAction(id,'accept'); }
+  Future<void> accept(String id) async { timers.remove(id)?.cancel(); if(!busyOrderIds.add(id)) return; notifyListeners(); try { await db.rpc('vendor_accept_order',params:{'p_order_id':id}); await loadOrders(); } finally { busyOrderIds.remove(id); notifyListeners(); } }
   Future<void> reject(String id,{bool automatic=false}) async { timers.remove(id)?.cancel(); await _orderAction(id,'reject',reason:automatic?'Vendor response timeout':'Vendor rejected'); }
   Future<void> ready(String id) async { await _orderAction(id,'ready'); }
   Future<void> setSoundEnabled(bool value) async { soundEnabled=value; final p=await SharedPreferences.getInstance(); await p.setBool('vendor_new_order_sound',value); notifyListeners(); }
