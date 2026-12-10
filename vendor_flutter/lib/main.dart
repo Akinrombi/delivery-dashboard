@@ -109,7 +109,7 @@ class VendorState extends ChangeNotifier {
   Future<void> setSoundEnabled(bool value) async { soundEnabled=value; final p=await SharedPreferences.getInstance(); await p.setBool('vendor_new_order_sound',value); notifyListeners(); }
   Future<void> _ringFor15Seconds() async {
     try { await _orderPlayer.setReleaseMode(ReleaseMode.loop); await _orderPlayer.play(BytesSource(_buildOrderAlertWav())); } catch (_) {}
-    try { if(await Vibration.hasVibrator()??false) { await Vibration.vibrate(duration:15000); } else { HapticFeedback.heavyImpact(); } } catch (_) {}
+    try { if(await Vibration.hasVibrator()) { await Vibration.vibrate(duration:15000); } else { HapticFeedback.heavyImpact(); } } catch (_) {}
     await Future.delayed(const Duration(seconds:15));
     try { await _orderPlayer.stop(); await Vibration.cancel(); } catch (_) {}
   }
