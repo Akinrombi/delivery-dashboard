@@ -25,7 +25,7 @@ Uint8List _buildOrderAlertWav() {
   const rate=22050, seconds=2; final samples=rate*seconds; final b=ByteData(44+samples*2);
   void tag(int o,String s){for(var i=0;i<s.length;i++){b.setUint8(o+i,s.codeUnitAt(i));}}
   tag(0,'RIFF');b.setUint32(4,36+samples*2,Endian.little);tag(8,'WAVE');tag(12,'fmt ');b.setUint32(16,16,Endian.little);b.setUint16(20,1,Endian.little);b.setUint16(22,1,Endian.little);b.setUint32(24,rate,Endian.little);b.setUint32(28,rate*2,Endian.little);b.setUint16(32,2,Endian.little);b.setUint16(34,16,Endian.little);tag(36,'data');b.setUint32(40,samples*2,Endian.little);
-  const notes=[880.0,1174.66,1396.91];for(var i=0;i<samples;i++){final t=i/rate;final beat=t%0.5;final env=beat<0.34?math.exp(-beat*7):0.0;final n=notes[((t/0.5).floor())%3];final wave=(math.sin(2*math.pi*n*t)+0.3*math.sin(4*math.pi*n*t))*env*0.42;b.setInt16(44+i*2,(wave*32767).round().clamp(-32768,32767),Endian.little);}return b.buffer.asUint8List();
+  const notes=[880.0,1174.66,1396.91];for(var i=0;i<samples;i++){final t=i/rate;final beat=t%0.5;final env=beat<0.34?math.exp(-beat*7):0.0;final n=notes[((t/0.5).floor())%3];final wave=(math.sin(2*math.pi*n*t)+0.3*math.sin(4*math.pi*n*t))*env*0.42;b.setInt16(44+i*2,(wave*32767).round().clamp(-32768,32767).toInt(),Endian.little);}return b.buffer.asUint8List();
 }
 
 Future<void> main() async {
