@@ -392,14 +392,14 @@
   async function updateOrderOfflineFirst(orderId,status){
     try{
       const normalizedStatus = status === "vendor_accepted" ? "preparing" :
-        status === "ready_for_pickup" ? "ready_for_rider" : status;
+        status === "ready_for_pickup" ? "ready_for_pickup" : status;
       const response=await queueOrSend("order_status",{order_id:orderId,status:normalizedStatus});
       const item=Array.isArray(orders)?orders.find(order=>order.id===orderId):null;
       if(item) item.status=normalizedStatus;
       if(typeof renderOrders==="function") renderOrders();
       if(typeof updateDashboard==="function") updateDashboard();
       notify(response.queued?"Saved on this phone. It will send when internet returns.":(
-        normalizedStatus==="preparing"?"Order accepted.":normalizedStatus==="cancelled"?"Order cancelled.":normalizedStatus==="ready_for_rider"?"Order marked ready for rider.":"Order updated."
+        normalizedStatus==="preparing"?"Order accepted.":normalizedStatus==="cancelled"?"Order cancelled.":normalizedStatus==="ready_for_pickup"?"Order marked ready for rider.":"Order updated."
       ),"success");
     }catch(error){
       notify(error.message||"Could not update this order.","error");
