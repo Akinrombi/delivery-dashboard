@@ -30,7 +30,7 @@ BEGIN
       cancel_reason = 'Vendor rejected', updated_at = now()
     WHERE id = p_order_id RETURNING * INTO v_order;
   ELSIF v_decision = 'ready' AND v_order.status = 'preparing' THEN
-    UPDATE public.orders SET status = 'ready_for_rider',
+    UPDATE public.orders SET status = 'ready_for_pickup',
       ready_at = coalesce(ready_at, now()), updated_at = now()
     WHERE id = p_order_id RETURNING * INTO v_order;
   ELSE
