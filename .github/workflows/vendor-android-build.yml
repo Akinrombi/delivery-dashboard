@@ -1,4 +1,4 @@
-name: QuickEats Vendor Android Build
+name: Zenzora Vendor Android Build
 
 on:
   workflow_dispatch:
