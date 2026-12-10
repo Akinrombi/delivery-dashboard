@@ -33,7 +33,29 @@ Future<void> main() async {
   const url = String.fromEnvironment('SUPABASE_URL', defaultValue: 'https://glkutdkwbrjpiuqcmgwe.supabase.co');
   const key = String.fromEnvironment('SUPABASE_ANON_KEY');
   if (url.isEmpty || key.isEmpty) { runApp(const MaterialApp(home: Scaffold(body: Center(child: Text('Missing Supabase build configuration'))))); return; }
-  await Supabase.initialize(url: url, anonKey: key);
+  try {
+    await Supabase.initialize(url: url, anonKey: key);
+  } catch (error, stackTrace) {
+    debugPrint('Zenzora Vendor Supabase startup failed: $error');
+    debugPrintStack(stackTrace: stackTrace);
+    runApp(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        backgroundColor: bg,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'Zenzora Vendor could not connect securely. Please check your connection and install the latest app.\\n\\n$error',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white),
+            ),
+          ),
+        ),
+      ),
+    ));
+    return;
+  }
   runApp(ChangeNotifierProvider(create: (_) => VendorState()..init(), child: const VendorApp()));
 }
 
@@ -49,7 +71,7 @@ class VendorState extends ChangeNotifier {
   String? error;
   String get vendorId => store?['id']?.toString() ?? '';
   void init() {
-    SharedPreferences.getInstance().then((p){soundEnabled=p.getBool('vendor_new_order_sound')??true;notifyListeners();});
+    SharedPreferences.getInstance().then((p){soundEnabled=p.getBool('vendor_new_order_sound')??true;notifyListeners();}).catchError((error){debugPrint('Vendor preferences unavailable: $error');});
     db.auth.onAuthStateChange.listen((e) async {
       user = e.session?.user;
       if (user == null) { store = null; orders = []; menu = []; wallet = null; await orderStream?.cancel(); }
@@ -103,11 +125,23 @@ class VendorState extends ChangeNotifier {
     for(final id in timers.keys.toList()) { if(!orders.any((o)=>o['id'].toString()==id && o['status']=='new')) timers.remove(id)?.cancel(); }
   }
   Future<void> _orderAction(String id,String action,{String? reason}) async {
+    final decision = action.trim().toLowerCase();
+    if (!const {'accept','reject','ready'}.contains(decision)) {
+      throw ArgumentError.value(action, 'action', 'Use accept, reject, or ready.');
+    }
+    if (id.trim().isEmpty) throw ArgumentError('Order ID is missing.');
     if (!busyOrderIds.add(id)) return;
     notifyListeners();
     try {
-      await db.rpc('vendor_decide_order', params: {'p_order_id': id, 'p_decision': action});
+      await db.rpc('vendor_decide_order', params: {
+        'p_order_id': id,
+        'p_decision': decision,
+      });
       await loadOrders();
+    } catch (error, stackTrace) {
+      debugPrint('Vendor order action $decision failed for $id: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      rethrow;
     } finally {
       busyOrderIds.remove(id);
       notifyListeners();
