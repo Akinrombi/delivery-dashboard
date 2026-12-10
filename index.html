@@ -2150,7 +2150,7 @@ function statusLabel(status){
   const labels = {
     new:"New",
     preparing:"Accepted",
-    ready_for_rider:"Ready for pickup",
+    ready_for_pickup:"Ready for pickup",
     rider_accepted:"Rider accepted",
     arrived_pickup:"Rider arrived",
     picked_up:"Picked up",
@@ -2176,7 +2176,7 @@ function statusClass(status){
   }
 
   if(
-    status === "ready_for_rider" ||
+    status === "ready_for_pickup" ||
     status === "rider_accepted" ||
     status === "arrived_pickup" ||
     status === "picked_up" ||
@@ -3136,7 +3136,7 @@ function orderActionHtml(order){
     actions += `
       <button
         class="btn btn-primary btn-small"
-        onclick="updateOrder('${order.id}','ready_for_rider')"
+        onclick="updateOrder('${order.id}','ready_for_pickup')"
       >
         Food Ready
       </button>
@@ -3144,7 +3144,7 @@ function orderActionHtml(order){
 
   }
 
-  else if(status === "ready_for_rider"){
+  else if(status === "ready_for_pickup"){
 
     actions += `
       <span class="status-pill status-ready">Waiting for rider</span>
@@ -3519,7 +3519,7 @@ async function updateOrder(orderId,status){
     toast(
       status === "preparing"
         ? "Order accepted."
-        : status === "ready_for_rider"
+        : status === "ready_for_pickup"
           ? "Order marked ready for pickup."
           : status === "cancelled"
             ? "Order cancelled."
@@ -3802,7 +3802,7 @@ const ORDER_TIMELINE = [
   },
 
   {
-    status:"ready_for_rider",
+    status:"ready_for_pickup",
     label:"Food ready for pickup"
   },
 
@@ -3844,7 +3844,7 @@ const TIMELINE_TIMESTAMPS = {
     "preparing_at"
   ],
 
-  ready_for_rider:[
+  ready_for_pickup:[
     "ready_at",
     "ready_at"
   ],
@@ -4462,7 +4462,7 @@ function updateDashboard(){
   const pendingStatuses = [
     "new",
     "preparing",
-    "ready_for_rider",
+    "ready_for_pickup",
     "rider_accepted",
     "arrived_pickup",
     "picked_up",
