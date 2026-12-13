@@ -1125,7 +1125,6 @@
   }
 
   function updateSummary(){
-    const orderId=$("#orderDetailsSubtitle")?.textContent;
     const order=Array.isArray(orders)?orders.find(o=>String(o.id)===String(window.__zzActiveOrderId)):null;
     const selected=selectedMissing();
     const summary=$("#zzMissingSummary");
@@ -1134,15 +1133,20 @@
     const missing=selected.reduce((sum,item)=>sum+item.unit_price*item.quantity,0);
     const total=Number(order?.total||0);
     const remaining=Math.max(0,total-missing);
-    const all=order && selected.length===orderItems(order).filter(item=>itemId(item)).length;
-    const reason=$("#zzMissingReason")?.value||"Out of stock";
+    const orderedIds=order?orderItems(order).filter(item=>itemId(item)).map(itemId):[];
+    const selectedIds=new Set(selected.map(item=>item.item_id));
+    const all=orderedIds.length>0&&orderedIds.every(id=>selectedIds.has(id));
     const replacementCount=selected.filter(item=>{
       const select=document.querySelector('.zz-replacement-select[data-original-item="'+CSS.escape(item.item_id)+'"]');
       return Boolean(select?.value);
     }).length;
+    const refund=order?.payment_status==="paid"
+      ? (all?Math.max(0,total-Number(order?.discount_amount||0)+Number(order?.delivery_fee||0)):Math.max(0,missing-(total>0?Number(order?.discount_amount||0)*missing/total:0)))
+      : 0;
     summary.innerHTML='<strong>Missing:</strong> '+selected.length+' item line(s) · '+moneyValue(missing)+
       '<br><strong>Remaining order:</strong> '+moneyValue(remaining)+
-      '<br><strong>Customer refund:</strong> '+moneyValue(all?Math.max(0,total-Number(order?.discount_amount||0)+Number(order?.delivery_fee||0)):Math.max(0,missing-(total>0?Number(order?.discount_amount||0)*missing/total:0)))+
+      '<br><strong>Customer refund:</strong> '+moneyValue(refund)+
+      (order?.payment_status!=="paid"?' · No payment captured yet':'')+
       (all?'<br><strong>Action:</strong> Customer will be asked to cancel the full order.':'')+
       (replacementCount?'<br><strong>Replacement options selected:</strong> '+replacementCount:'');
     button.disabled=selected.length===0;
