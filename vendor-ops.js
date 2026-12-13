@@ -1158,7 +1158,11 @@
       const {data,error}=await supabaseClient.rpc("vendor_submit_order_change_request",{
         p_order_id:order.id,
         p_missing_items:selected.map(item=>({item_id:item.item_id,quantity:item.quantity})),
-        p_reason:$("#zzMissingReason")?.value||"Out of stock"
+        p_reason:$("#zzMissingReason")?.value||"Out of stock",
+        p_replacement_options:selected.map(item=>{
+          const select=document.querySelector('.zz-replacement-select[data-original-item="'+CSS.escape(item.item_id)+'"]');
+          return select?.value ? {item_id:item.item_id,replacement_menu_item_id:select.value} : null;
+        }).filter(Boolean)
       });
       if(error)throw error;
       if(!data?.id)throw new Error("The request was not created. Refresh the order and try again.");
