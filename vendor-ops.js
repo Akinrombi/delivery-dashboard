@@ -377,7 +377,7 @@
         if(isNetworkError(error)) break;
         // Keep the action in the queue. Later actions must not overtake it.
         console.warn("Queued vendor action needs attention:",error);
-        notify("A saved action needs attention: " + (error.message || "Please reconnect and try again."),"error");
+        toast("A saved action needs attention: " + (error.message || "Please reconnect and try again."),"error");
         break;
       }
     }
@@ -398,11 +398,11 @@
       if(item) item.status=normalizedStatus;
       if(typeof renderOrders==="function") renderOrders();
       if(typeof updateDashboard==="function") updateDashboard();
-      notify(response.queued?"Saved on this phone. It will send when internet returns.":(
+      toast(response.queued?"Saved on this phone. It will send when internet returns.":(
         normalizedStatus==="preparing"?"Order accepted.":normalizedStatus==="cancelled"?"Order cancelled.":normalizedStatus==="ready_for_pickup"?"Order marked ready for rider.":"Order updated."
       ),"success");
     }catch(error){
-      notify(error.message||"Could not update this order.","error");
+      toast(error.message||"Could not update this order.","error");
     }
   }
   window.updateOrder=updateOrderOfflineFirst;
@@ -413,8 +413,8 @@
       const item=Array.isArray(orders)?orders.find(order=>order.id===orderId):null;
       if(item) item.est_prep_mins=Number(minutes);
       if(typeof renderOrders==="function") renderOrders();
-      notify(response.queued?"Preparation time saved. It will sync when internet returns.":"Preparation time updated.","success");
-    }catch(error){ notify(error.message||"Could not update preparation time.","error"); }
+      toast(response.queued?"Preparation time saved. It will sync when internet returns.":"Preparation time updated.","success");
+    }catch(error){ toast(error.message||"Could not update preparation time.","error"); }
   };
 
   const originalToggleStock=window.toggleStock;
@@ -424,12 +424,12 @@
       const item=Array.isArray(menuItems)?menuItems.find(entry=>entry.id===itemId):null;
       if(item){item.in_stock=Boolean(newValue);item.stock_pause_until=null;}
       if(typeof renderMenu==="function") renderMenu();
-      notify(response.queued?"Stock change saved. It will sync when internet returns.":(
+      toast(response.queued?"Stock change saved. It will sync when internet returns.":(
         newValue?"Item marked in stock.":"Item marked out of stock."
       ),"success");
     }catch(error){
       if(typeof originalToggleStock==="function" && isNetworkError(error)) return originalToggleStock(itemId,newValue);
-      notify(error.message||"Could not update stock.","error");
+      toast(error.message||"Could not update stock.","error");
     }
   };
 
@@ -553,7 +553,7 @@
       if(error) throw error;
       q("#zzHelpMessage").value="";
       feedback.textContent="Your report has been sent.";
-      notify("Report sent to Zenzora support.","success");
+      toast("Report sent to Zenzora support.","success");
     }catch(error){feedback.textContent=error.message||"Could not send the report.";}
     finally{button.disabled=false;}
   }
@@ -679,7 +679,7 @@
   function exportStatement(){
     const from=q("#zzStatementFrom")?.value||"";
     const to=q("#zzStatementTo")?.value||"";
-    if(from && to && from>to){notify("The start date must be before the end date.","error");return;}
+    if(from && to && from>to){toast("The start date must be before the end date.","error");return;}
     const rows=cachedTransactions.filter(tx=>{
       const day=String(tx.created_at||"").slice(0,10);
       return (!from||day>=from)&&(!to||day<=to);
@@ -782,7 +782,7 @@
     const price=Number(q("#menuPrice")?.value);
     const description=q("#zzMenuDescription")?.value.trim()||"";
     const file=q("#zzMenuPhoto")?.files?.[0];
-    if(!name||!category||!Number.isFinite(price)||price<=0){notify("Enter a name, category and valid price.","error");return;}
+    if(!name||!category||!Number.isFinite(price)||price<=0){toast("Enter a name, category and valid price.","error");return;}
     try{
       let image_url=null;
       if(file)image_url=await uploadMenuPhoto(file);
@@ -793,8 +793,8 @@
       if(typeof loadMenu==="function")await loadMenu();
       if(typeof renderMenu==="function")renderMenu();
       renderChecklist();
-      notify("Menu item added.","success");
-    }catch(error){notify(error.message||"Could not add this menu item.","error");}
+      toast("Menu item added.","success");
+    }catch(error){toast(error.message||"Could not add this menu item.","error");}
   };
 
   window.editMenuDetails=async function(itemId){
@@ -817,8 +817,8 @@
       if(error)throw error;
       if(typeof loadMenu==="function")await loadMenu();
       if(typeof renderMenu==="function")renderMenu();
-      notify("Menu details saved.","success");
-    }catch(error){notify(error.message||"Could not save menu details.","error");}
+      toast("Menu details saved.","success");
+    }catch(error){toast(error.message||"Could not save menu details.","error");}
   };
 
   const oldRenderMenu=window.renderMenu;
@@ -853,9 +853,9 @@
     q("#zzLanguageChoice").value=saved;
     q("#zzLanguageChoice").addEventListener("change",event=>{
       localStorage.setItem("zenzora-vendor-language",event.target.value);
-      if(event.target.value==="yo"){notify("Yoruba language support is planned.","");event.target.value="en";return;}
-      if(event.target.value==="pidgin")notify("Pidgin selected. More screens will be translated in the next language update.","success");
-      else notify("English selected.","success");
+      if(event.target.value==="yo"){toast("Yoruba language support is planned.","");event.target.value="en";return;}
+      if(event.target.value==="pidgin")toast("Pidgin selected. More screens will be translated in the next language update.","success");
+      else toast("English selected.","success");
     });
   }
 
@@ -1151,7 +1151,7 @@
 
   async function submitChangeRequest(order){
     const selected=selectedMissing();
-    if(!selected.length){notify("Select at least one missing item.","error");return;}
+    if(!selected.length){toast("Select at least one missing item.","error");return;}
     const button=$("#zzSendChangeRequest");
     if(button){button.disabled=true;button.textContent="Sending…";}
     try{
@@ -1167,7 +1167,7 @@
       if(error)throw error;
       if(!data?.id)throw new Error("The request was not created. Refresh the order and try again.");
       order.has_pending_change=true;
-      notify("Customer decision request sent. The order is paused until they respond.","success");
+      toast("Customer decision request sent. The order is paused until they respond.","success");
       await loadOrders();
       renderOrders();
       updateDashboard();
@@ -1175,7 +1175,7 @@
       renderChangeRequestPanel(refreshed);
     }catch(error){
       console.error("Order change request failed:",error);
-      notify(error.message||"Could not send the customer request.","error");
+      toast(error.message||"Could not send the customer request.","error");
       if(button){button.disabled=false;button.textContent="Send customer options";}
     }
   }
@@ -1196,8 +1196,8 @@
       const copy=$("#zzCopyVendorHandover",card);
       if(digits)digits.textContent=String(data||"");
       if(copy)copy.addEventListener("click",async()=>{
-        try{await navigator.clipboard.writeText(String(data||""));notify("Pickup code copied. Give it only to the assigned rider.","success");}
-        catch(_){notify("Pickup code: "+String(data||""),"success");}
+        try{await navigator.clipboard.writeText(String(data||""));toast("Pickup code copied. Give it only to the assigned rider.","success");}
+        catch(_){toast("Pickup code: "+String(data||""),"success");}
       });
     }catch(error){
       console.warn("Vendor handover code unavailable:",error);
