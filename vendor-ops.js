@@ -1212,6 +1212,52 @@
     }
   }
 
+
+  async function renderVendorPostDeliveryReport(order){
+    const host=$("#orderDetailsContent");
+    if(!host||!order||String(order.status||"").toLowerCase()!=="delivered")return;
+    const old=$("#zzPostDeliveryReport",host);if(old)old.remove();
+    try{
+      const {data,error}=await supabaseClient.from("order_change_requests").select("*")
+        .eq("order_id",order.id).eq("status","pending_vendor").maybeSingle();
+      if(error)throw error;
+      if(!data)return;
+      const items=Array.isArray(data.missing_items)?data.missing_items:[];
+      const panel=document.createElement("section");
+      panel.id="zzPostDeliveryReport";
+      panel.style.cssText="margin-top:14px;padding:16px;border:1px solid #f2c4c4;border-radius:16px;background:#fff8f7";
+      const lines=items.map(item=>'<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #f5e3e1;font-size:12px"><strong>'+esc(item.quantity||1)+' × '+esc(item.name||"Item")+'</strong><span>'+moneyValue(item.line_total||0)+'</span></div>').join("");
+      const deadline=data.expires_at?new Date(data.expires_at).toLocaleTimeString():"in 10 minutes";
+      panel.innerHTML='<div style="font-size:14px;font-weight:900;color:#9f2929">Customer reported a missing item</div>'+
+        '<p style="font-size:11px;color:#7a4b4b;line-height:1.5;margin:6px 0 10px">Review the delivered order report. Approve the wallet refund or dispute it. If you do not respond within 10 minutes, Zenzora automatically approves the refund.</p>'+
+        lines+
+        '<div style="display:flex;justify-content:space-between;gap:8px;margin:10px 0;font-size:12px"><strong>Refund to customer wallet</strong><strong style="color:#b42318">'+moneyValue(data.refund_amount||0)+'</strong></div>'+
+        '<div style="font-size:10px;color:#7a4b4b;margin-bottom:10px">Decision deadline: '+esc(deadline)+'</div>'+
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'+
+        '<button type="button" id="zzApproveMissingReport" class="btn btn-primary" style="min-height:44px">Approve refund</button>'+
+        '<button type="button" id="zzDisputeMissingReport" class="btn btn-secondary" style="min-height:44px">Dispute report</button></div>';
+      host.appendChild(panel);
+      const respond=async(action)=>{
+        const approve=$("#zzApproveMissingReport",panel),dispute=$("#zzDisputeMissingReport",panel);
+        if(approve)approve.disabled=true;if(dispute)dispute.disabled=true;
+        try{
+          const {data:result,error:rpcError}=await supabaseClient.rpc("vendor_respond_missing_item_report",{p_request_id:data.id,p_action:action});
+          if(rpcError)throw rpcError;
+          if(!result?.success)throw new Error(result?.message||"Could not update this report.");
+          toast(result.message||"Missing-item report updated.");
+          await loadOrders();renderOrders();updateDashboard();
+          const refreshed=orders.find(o=>o.id===order.id)||order;
+          if(typeof window.renderOrderDetails==="function")window.renderOrderDetails(refreshed);
+        }catch(error){
+          toast(error.message||"Could not update the missing-item report.","error");
+          if(approve)approve.disabled=false;if(dispute)dispute.disabled=false;
+        }
+      };
+      $("#zzApproveMissingReport",panel).addEventListener("click",()=>respond("approve"));
+      $("#zzDisputeMissingReport",panel).addEventListener("click",()=>respond("deny"));
+    }catch(error){console.warn("Post-delivery missing-item report lookup failed:",error);}
+  }
+
   const originalRenderDetails=window.renderOrderDetails;
   if(typeof originalRenderDetails==="function"){
     window.renderOrderDetails=function(order){
@@ -1219,6 +1265,7 @@
       originalRenderDetails(order);
       renderChangeRequestPanel(order);
       renderVendorHandoverCode(order);
+      renderVendorPostDeliveryReport(order);
     };
   }
 
