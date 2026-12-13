@@ -81,9 +81,8 @@ CREATE OR REPLACE FUNCTION public.block_order_progress_with_pending_change()
 AS $function$
 begin
   if old.has_pending_change is true
-     and new.has_pending_change is true
      and new.status::text is distinct from old.status::text
-     and new.status::text in ('ready_for_pickup','ready_for_rider','picked_up','on_the_way','delivered','cancelled') then
+     and current_setting('quickeats.internal_financial_write',true) is distinct from 'order_change' then
     raise exception 'Wait for the customer to respond to the item-change request before moving this order forward.';
   end if;
   return new;
@@ -362,6 +361,7 @@ begin
     end if;
   end loop;
 
+  perform set_config('quickeats.internal_financial_write','order_change',true);
   update public.orders set items=v_new_items,
     status=case when status='new' then 'preparing'::public.order_status_enum else status end,
     has_pending_change=false,updated_at=now()
@@ -448,7 +448,10 @@ begin
           or new.payment_paid_at is distinct from old.payment_paid_at
           or new.pickup_code is distinct from old.pickup_code
           or new.delivery_code is distinct from old.delivery_code
-          or new.customer_id is distinct from old.customer_id then
+          or new.customer_id is distinct from old.customer_id
+          or new.has_pending_change is distinct from old.has_pending_change
+          or new.refunded_amount is distinct from old.refunded_amount
+          or new.is_partially_refunded is distinct from old.is_partially_refunded then
           raise exception 'Rider acceptance may only assign the rider and advance the order status' using errcode = '42501';
         end if;
       else
@@ -464,7 +467,10 @@ begin
           or new.payment_paid_at is distinct from old.payment_paid_at
           or new.pickup_code is distinct from old.pickup_code
           or new.delivery_code is distinct from old.delivery_code
-          or new.customer_id is distinct from old.customer_id then
+          or new.customer_id is distinct from old.customer_id
+          or new.has_pending_change is distinct from old.has_pending_change
+          or new.refunded_amount is distinct from old.refunded_amount
+          or new.is_partially_refunded is distinct from old.is_partially_refunded then
           raise exception 'Protected order and payment fields require a trusted server action' using errcode = '42501';
         end if;
       end if;
@@ -691,6 +697,7 @@ begin
     trim(p_reason),coalesce(v_order.total,0),v_remaining_total,v_refund,v_discount,auth.uid()
   ) returning * into v_result;
 
+  perform set_config('quickeats.internal_financial_write','order_change',true);
   update public.orders set has_pending_change=true,updated_at=now() where id=v_order.id;
   insert into public.customer_notifications(customer_id,title,message,notification_type,related_order_id)
   values(
