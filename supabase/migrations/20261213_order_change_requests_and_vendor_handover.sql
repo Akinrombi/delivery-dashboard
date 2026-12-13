@@ -318,9 +318,12 @@ begin
     return jsonb_build_object('success',false,'status',v_request.status,'message','This request has already been answered.');
   end if;
   if v_request.expires_at<=now() then
-    update public.order_change_requests set status='expired',responded_at=now(),updated_at=now() where id=v_request.id;
-    update public.orders set has_pending_change=false,updated_at=now() where id=v_request.order_id;
-    return jsonb_build_object('success',false,'status','expired','message','The response window has expired.');
+    v_result:=public.customer_respond_order_change_request(p_request_id,'cancel');
+    if coalesce(v_result->>'success','false')='true' and v_result->>'status'='cancelled_full' then
+      perform set_config('quickeats.internal_financial_write','order_change',true);
+      update public.orders set vendor_net=0,commission_amount=0 where id=v_request.order_id;
+    end if;
+    return v_result;
   end if;
   if jsonb_array_length(coalesce(v_request.replacement_options,'[]'::jsonb))<>jsonb_array_length(v_request.missing_items) then
     raise exception 'The vendor has not provided a replacement for every missing item. Choose continue or cancel instead.';
