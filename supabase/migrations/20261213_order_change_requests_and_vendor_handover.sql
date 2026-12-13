@@ -184,44 +184,27 @@ begin
       select (value->>'line_total')::numeric into v_gross
       from jsonb_array_elements(v_order.items) where coalesce(value->>'id',value->>'menu_item_id')=v_item_id limit 1;
       v_gross := coalesce(v_gross, (v_item->>'unit_price')::numeric*v_qty);
-      v_commission := case when coalesce(v_order.total,0)>0
-        then least(greatest(0,coalesce(v_order.commission_amount,0)),round(v_gross*coalesce(v_order.commission_amount,0)/v_order.total,2))
-        else 0 end;
-      v_vendor_debit := greatest(0,v_gross-v_commission);
+      -- These requests happen before delivery. The vendor has not earned this
+      -- missing-item revenue yet, so reduce the order subtotal and let the normal
+      -- delivered-order commission calculation pay only the remaining items.
+      v_commission := 0;
+      v_vendor_debit := 0;
       v_reference := 'ORDER-CHANGE:'||v_request.id::text||':'||v_item_id;
-
-      insert into public.vendor_transactions(vendor_id,order_id,type,gross,commission,amount,note)
-      values(v_order.vendor_id,v_order.id,'refund',-v_gross,-v_commission,-v_vendor_debit,
-        'Customer-approved missing item refund · '||coalesce(v_item->>'name','Item'))
-      returning id into v_vendor_tx;
 
       insert into public.order_refunds(
         order_id,vendor_id,item_id,item_name,quantity,amount,amount_kobo,
         payment_reference,reason,status,idempotency_key,created_by,
         vendor_debit,commission_reversed,provider_status,provider_response,
-        wallet_adjusted_at,vendor_transaction_id
+        wallet_adjusted_at
       ) values (
         v_order.id,v_order.vendor_id,v_item_id,coalesce(v_item->>'name','Item'),v_qty,v_gross,
         round(v_gross*100)::bigint,coalesce(v_order.payment_reference,'WALLET-ORDER:'||v_order.id::text),
         'Customer accepted missing item change: '||v_request.reason,'processed',v_reference,
-        v_request.created_by,v_vendor_debit,v_commission,'processed',
+        v_request.created_by,0,0,'processed',
         jsonb_build_object('refund_method','zenzora_wallet','change_request_id',v_request.id),
-        now(),v_vendor_tx
+        now()
       ) on conflict(idempotency_key) do nothing;
 
-      get diagnostics v_rows = row_count;
-      if v_rows=1 then
-        insert into public.vendor_wallets(vendor_id,available_balance,total_earned,total_commission,updated_at)
-        values(v_order.vendor_id,-v_vendor_debit,-v_vendor_debit,-v_commission,now())
-        on conflict(vendor_id) do update set
-          available_balance=public.vendor_wallets.available_balance-v_vendor_debit,
-          total_earned=public.vendor_wallets.total_earned-v_vendor_debit,
-          total_commission=greatest(0,public.vendor_wallets.total_commission-v_commission),
-          updated_at=now();
-        update public.platform_earnings
-          set commission=greatest(0,commission-v_commission)
-          where order_id=v_order.id;
-      end if;
     end loop;
 
     v_reference := 'ORDER-CHANGE-WALLET:'||v_request.id::text;
@@ -730,6 +713,7 @@ declare
   v_item_id text;
   v_qty integer;
   v_order_qty integer;
+  v_refunded_qty integer;
   v_found boolean;
   v_request public.order_change_requests%rowtype;
   v_choice jsonb;
@@ -769,6 +753,15 @@ begin
     end loop;
     if not v_found or v_qty<>v_order_qty then
       raise exception 'For this request, select the full quantity of each missing item.';
+    end if;
+    select coalesce(sum(quantity),0)::integer into v_refunded_qty
+    from public.order_refunds
+    where order_id=p_order_id
+      and item_id=v_item_id
+      and status not in ('failed','cancelled')
+      and idempotency_key not like 'ORDER-CHANGE:%';
+    if v_qty>v_order_qty-coalesce(v_refunded_qty,0) then
+      raise exception 'Some of this item quantity has already been refunded.';
     end if;
   end loop;
 
