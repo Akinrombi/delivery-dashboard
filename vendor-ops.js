@@ -1041,3 +1041,210 @@
   ensureBatterySaver();
   ensureBatterySaver();
 })();
+
+/* =========================================================
+   CUSTOMER-APPROVED ORDER CHANGES + VENDOR PICKUP HANDOVER
+========================================================= */
+(function(){
+  "use strict";
+  if(window.__zenzoraOrderChangeFlowInstalled) return;
+  window.__zenzoraOrderChangeFlowInstalled = true;
+
+  const $ = (selector, root=document) => root.querySelector(selector);
+  const esc = value => typeof escapeHtml==="function" ? escapeHtml(value) : String(value??"");
+  const moneyValue = value => typeof money==="function" ? money(value) : "₦"+Number(value||0).toLocaleString("en-NG");
+  const orderItems = order => typeof parseOrderItems==="function" ? parseOrderItems(order) : (Array.isArray(order?.items)?order.items:[]);
+  const itemId = item => String(item?.id || item?.menu_item_id || "");
+  const itemNameSafe = item => typeof itemName==="function" ? itemName(item) : String(item?.name || "Item");
+  const itemQuantity = item => typeof itemQty==="function" ? Number(itemQty(item)||1) : Number(item?.quantity || item?.qty || 1);
+  const itemUnitPrice = item => typeof itemPrice==="function" ? Number(itemPrice(item)||0) : Number(item?.price || item?.unit_price || 0);
+  const itemTotal = item => typeof itemLineTotal==="function" ? Number(itemLineTotal(item)||0) : itemUnitPrice(item)*itemQuantity(item);
+
+  function renderChangeRequestPanel(order){
+    const host=$("#orderDetailsContent");
+    if(!host || !order) return;
+
+    host.querySelectorAll("[data-refund-item],[data-suggest-replacement],select[id^='replacement-select-']").forEach(node=>node.remove());
+
+    const rows=orderItems(order).filter(item=>itemId(item));
+    const existing=$("#zzOrderChangePanel");
+    if(existing) existing.remove();
+
+    const panel=document.createElement("section");
+    panel.id="zzOrderChangePanel";
+    panel.style.cssText="margin-top:14px;padding:16px;border:1px solid #dbe7df;border-radius:16px;background:#f8fcf9;";
+    if(order.has_pending_change){
+      panel.innerHTML='<div style="font-weight:900;color:#166534;font-size:14px">Waiting for customer decision</div><p style="margin:7px 0 0;color:#64748b;font-size:12px;line-height:1.5">The customer has 5 minutes to choose. This order cannot move to pickup or delivery until the customer responds.</p>';
+    }else if(!rows.length || ["cancelled","delivered","picked_up","on_the_way","arrived_at_customer"].includes(String(order.status||"").toLowerCase())){
+      panel.innerHTML='<div style="font-weight:900;font-size:13px">Item change requests unavailable</div><p style="margin:6px 0 0;color:#64748b;font-size:12px">This order has no editable item lines or has already progressed too far.</p>';
+    }else{
+      const itemMarkup=rows.map((item,index)=>{
+        const id=itemId(item);
+        const qty=itemQuantity(item);
+        const price=itemUnitPrice(item);
+        const samePrice=(Array.isArray(menuItems)?menuItems:[]).filter(m=>
+          String(m.id)!==id && m.in_stock===true &&
+          (!m.stock_pause_until || new Date(m.stock_pause_until).getTime()<=Date.now()) &&
+          Number(m.price)===price
+        );
+        const replacementOptions=samePrice.map(m=>'<option value="'+esc(m.id)+'">'+esc(m.name)+' · '+moneyValue(m.price)+'</option>').join("");
+        return '<div class="zz-change-item" data-zz-item-row="'+esc(id)+'" style="display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;padding:11px 0;border-top:1px solid #e5eee8">'+
+          '<input type="checkbox" class="zz-missing-check" data-item-id="'+esc(id)+'" data-item-qty="'+qty+'" data-item-name="'+esc(itemNameSafe(item))+'" data-item-price="'+price+'" style="width:20px;height:20px;margin-top:2px;accent-color:#059669">'+
+          '<div style="min-width:0"><div style="font-size:13px;font-weight:850">'+qty+' × '+esc(itemNameSafe(item))+'</div>'+
+          '<div style="font-size:11px;color:#64748b;margin-top:3px">'+moneyValue(price)+' each · '+moneyValue(itemTotal(item))+'</div>'+
+          (samePrice.length?'<label style="display:block;margin-top:8px;font-size:11px;color:#475569;font-weight:750">Replacement option (same price)'+
+            '<select class="zz-replacement-select" data-original-item="'+esc(id)+'" style="display:block;width:100%;margin-top:5px;min-height:42px;border:1px solid #d7e2db;border-radius:10px;padding:7px;background:#fff"><option value="">No replacement selected</option>'+replacementOptions+'</select></label>':
+            '<div style="margin-top:7px;font-size:10px;color:#94a3b8">No same-price replacement currently in stock</div>')+
+          '</div></div>';
+      }).join("");
+      panel.innerHTML='<div style="font-size:14px;font-weight:900;color:#102a1d">Item unavailable?</div>'+
+        '<p style="margin:6px 0 12px;color:#64748b;font-size:12px;line-height:1.5">Select every missing item. The customer will choose whether to continue with the rest or cancel the full order. If you select replacements, they can choose a replacement instead.</p>'+
+        '<div id="zzMissingItemsList">'+itemMarkup+'</div>'+
+        '<div style="display:grid;grid-template-columns:1fr;gap:8px;margin-top:12px">'+
+          '<label style="font-size:11px;font-weight:800;color:#475569">Reason'+
+            '<select id="zzMissingReason" style="display:block;width:100%;margin-top:5px;min-height:44px;border:1px solid #d7e2db;border-radius:10px;padding:8px;background:#fff">'+
+              '<option value="Out of stock">Out of stock</option><option value="Item finished">Item finished</option><option value="Kitchen closed">Kitchen closed</option>'+
+            '</select></label>'+
+          '<div id="zzMissingSummary" style="padding:12px;border-radius:12px;background:#edf7f0;color:#16452b;font-size:12px;line-height:1.6">Select the missing item(s) to calculate the refund and remaining order.</div>'+
+          '<button type="button" id="zzSendChangeRequest" class="btn btn-primary" style="width:100%;min-height:48px" disabled>Send customer options</button>'+
+        '</div>';
+      panel.querySelectorAll(".zz-missing-check").forEach(input=>input.addEventListener("change",updateSummary));
+      panel.querySelectorAll(".zz-replacement-select").forEach(input=>input.addEventListener("change",updateSummary));
+      panel.querySelector("#zzSendChangeRequest").addEventListener("click",()=>submitChangeRequest(order));
+    }
+    host.appendChild(panel);
+  }
+
+  function selectedMissing(){
+    return Array.from(document.querySelectorAll("#zzOrderChangePanel .zz-missing-check:checked")).map(input=>({
+      item_id:input.dataset.itemId,
+      quantity:Number(input.dataset.itemQty),
+      name:input.dataset.itemName,
+      unit_price:Number(input.dataset.itemPrice)
+    }));
+  }
+
+  function updateSummary(){
+    const orderId=$("#orderDetailsSubtitle")?.textContent;
+    const order=Array.isArray(orders)?orders.find(o=>String(o.id)===String(window.__zzActiveOrderId)):null;
+    const selected=selectedMissing();
+    const summary=$("#zzMissingSummary");
+    const button=$("#zzSendChangeRequest");
+    if(!summary||!button)return;
+    const missing=selected.reduce((sum,item)=>sum+item.unit_price*item.quantity,0);
+    const total=Number(order?.total||0);
+    const remaining=Math.max(0,total-missing);
+    const all=order && selected.length===orderItems(order).filter(item=>itemId(item)).length;
+    const reason=$("#zzMissingReason")?.value||"Out of stock";
+    const replacementCount=selected.filter(item=>{
+      const select=document.querySelector('.zz-replacement-select[data-original-item="'+CSS.escape(item.item_id)+'"]');
+      return Boolean(select?.value);
+    }).length;
+    summary.innerHTML='<strong>Missing:</strong> '+selected.length+' item line(s) · '+moneyValue(missing)+
+      '<br><strong>Remaining order:</strong> '+moneyValue(remaining)+
+      '<br><strong>Customer refund:</strong> '+moneyValue(all?Math.max(0,total-Number(order?.discount_amount||0)+Number(order?.delivery_fee||0)):Math.max(0,missing-(total>0?Number(order?.discount_amount||0)*missing/total:0)))+
+      (all?'<br><strong>Action:</strong> Customer will be asked to cancel the full order.':'')+
+      (replacementCount?'<br><strong>Replacement options selected:</strong> '+replacementCount:'');
+    button.disabled=selected.length===0;
+    button.textContent=all?"Send full-cancellation request":"Send customer options";
+  }
+
+  async function submitChangeRequest(order){
+    const selected=selectedMissing();
+    if(!selected.length){notify("Select at least one missing item.","error");return;}
+    const button=$("#zzSendChangeRequest");
+    if(button){button.disabled=true;button.textContent="Sending…";}
+    try{
+      const {data,error}=await supabaseClient.rpc("vendor_submit_order_change_request",{
+        p_order_id:order.id,
+        p_missing_items:selected.map(item=>({item_id:item.item_id,quantity:item.quantity})),
+        p_reason:$("#zzMissingReason")?.value||"Out of stock"
+      });
+      if(error)throw error;
+      if(!data?.id)throw new Error("The request was not created. Refresh the order and try again.");
+      order.has_pending_change=true;
+      notify("Customer decision request sent. The order is paused until they respond.","success");
+      await loadOrders();
+      renderOrders();
+      updateDashboard();
+      const refreshed=orders.find(o=>o.id===order.id)||order;
+      renderChangeRequestPanel(refreshed);
+    }catch(error){
+      console.error("Order change request failed:",error);
+      notify(error.message||"Could not send the customer request.","error");
+      if(button){button.disabled=false;button.textContent="Send customer options";}
+    }
+  }
+
+  async function renderVendorHandoverCode(order){
+    const host=$("#orderDetailsContent");
+    if(!host||!order?.rider_id)return;
+    if(!["ready_for_pickup","ready_for_rider","rider_accepted","arrived_pickup","accepted","arrived_at_vendor"].includes(String(order.status||"")))return;
+    const card=document.createElement("section");
+    card.id="zzVendorHandoverCode";
+    card.style.cssText="margin-top:14px;padding:16px;border:1px solid #b8e4c8;border-radius:16px;background:#f0fbf4";
+    card.innerHTML='<div style="font-size:13px;font-weight:900;color:#08783e">🔐 VENDOR PICKUP HANDOVER CODE</div><p style="font-size:11px;color:#486456;line-height:1.5;margin:6px 0 10px">Give this 6-digit code to the assigned rider. The rider must enter it in the Rider App to confirm collection.</p><div id="zzVendorHandoverDigits" style="font-size:30px;letter-spacing:8px;font-weight:950;color:#14532d;text-align:center;padding:10px 0">••••••</div><button type="button" id="zzCopyVendorHandover" class="btn btn-secondary" style="width:100%;min-height:44px">Copy pickup code</button>';
+    host.appendChild(card);
+    try{
+      const {data,error}=await supabaseClient.rpc("vendor_get_order_pickup_code",{p_order_id:order.id});
+      if(error)throw error;
+      const digits=$("#zzVendorHandoverDigits",card);
+      const copy=$("#zzCopyVendorHandover",card);
+      if(digits)digits.textContent=String(data||"");
+      if(copy)copy.addEventListener("click",async()=>{
+        try{await navigator.clipboard.writeText(String(data||""));notify("Pickup code copied. Give it only to the assigned rider.","success");}
+        catch(_){notify("Pickup code: "+String(data||""),"success");}
+      });
+    }catch(error){
+      console.warn("Vendor handover code unavailable:",error);
+      const digits=$("#zzVendorHandoverDigits",card);
+      if(digits)digits.textContent="Not ready";
+      const copy=$("#zzCopyVendorHandover",card);
+      if(copy)copy.disabled=true;
+    }
+  }
+
+  const originalRenderDetails=window.renderOrderDetails;
+  if(typeof originalRenderDetails==="function"){
+    window.renderOrderDetails=function(order){
+      window.__zzActiveOrderId=order?.id||null;
+      originalRenderDetails(order);
+      renderChangeRequestPanel(order);
+      renderVendorHandoverCode(order);
+    };
+  }
+
+  const originalOpenDetails=window.openOrderDetails;
+  if(typeof originalOpenDetails==="function"){
+    window.openOrderDetails=function(orderId){
+      window.__zzActiveOrderId=orderId;
+      return originalOpenDetails(orderId);
+    };
+  }
+
+  // Refresh a pending request immediately when the customer responds.
+  let changeChannel=null;
+  function subscribeOrderChangeUpdates(){
+    if(!vendor?.id||!supabaseClient)return;
+    if(changeChannel)supabaseClient.removeChannel(changeChannel);
+    changeChannel=supabaseClient.channel("vendor-order-change-requests-"+vendor.id)
+      .on("postgres_changes",{event:"*",schema:"public",table:"order_change_requests",filter:"vendor_id=eq."+vendor.id},async()=>{
+        await loadOrders();
+        renderOrders();
+        updateDashboard();
+        const order=orders.find(o=>o.id===window.__zzActiveOrderId);
+        if(order&&typeof window.renderOrderDetails==="function")window.renderOrderDetails(order);
+      }).subscribe();
+  }
+
+  const originalLoadApp=window.loadApp;
+  if(typeof originalLoadApp==="function"){
+    window.loadApp=async function(){
+      const result=await originalLoadApp.apply(this,arguments);
+      subscribeOrderChangeUpdates();
+      return result;
+    };
+  }
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",subscribeOrderChangeUpdates,{once:true});
+  else window.setTimeout(subscribeOrderChangeUpdates,0);
+})();
