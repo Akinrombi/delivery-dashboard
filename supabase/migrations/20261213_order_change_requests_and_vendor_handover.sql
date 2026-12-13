@@ -834,3 +834,307 @@ begin
   perform cron.schedule('zenzora-expire-order-change-requests','* * * * *','select public.expire_pending_order_change_requests();');
  end if;
 end $$;
+
+
+-- Post-delivery missing-item reports: customer has 30 minutes to report;
+-- vendor has 10 minutes to approve/dispute, then the scheduled job auto-approves.
+alter table public.order_change_requests drop constraint if exists order_change_requests_status_check;
+alter table public.order_change_requests add constraint order_change_requests_status_check
+ check (status in ('pending_customer','accepted_partial','cancelled_full','rejected','expired','replacement_requested','replacement_accepted','pending_vendor','approved_refund','denied'));
+create unique index if not exists order_change_requests_one_pending_vendor_report_per_order
+ on public.order_change_requests(order_id) where status='pending_vendor';
+
+CREATE OR REPLACE FUNCTION public.customer_report_missing_items(p_order_id uuid, p_missing_items jsonb, p_reason text)
+ RETURNS order_change_requests
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+ v_order public.orders%rowtype;
+ v_req jsonb;
+ v_line jsonb;
+ v_item_id text;
+ v_qty integer;
+ v_line_qty integer;
+ v_refunded_qty integer;
+ v_price numeric(12,2);
+ v_name text;
+ v_gross numeric(12,2):=0;
+ v_discount numeric(12,2):=0;
+ v_refund numeric(12,2):=0;
+ v_missing jsonb:='[]'::jsonb;
+ v_seen text[]:='{}';
+ v_result public.order_change_requests%rowtype;
+begin
+ if auth.uid() is null then raise exception 'Please sign in to report a missing item.'; end if;
+ if jsonb_typeof(p_missing_items)<>'array' or jsonb_array_length(p_missing_items)=0 then
+  raise exception 'Select at least one item that was missing from your delivery.';
+ end if;
+ if length(trim(coalesce(p_reason,'')))<3 or length(trim(p_reason))>120 then
+  raise exception 'Choose a valid reason.';
+ end if;
+
+ select * into v_order from public.orders
+ where id=p_order_id and customer_id=auth.uid()
+ for update;
+ if not found then raise exception 'Order not found.'; end if;
+ if v_order.status::text<>'delivered' or v_order.delivered_at is null or v_order.delivered_at<now()-interval '30 minutes' then
+  raise exception 'Missing-item reports are available only within 30 minutes after delivery.';
+ end if;
+ if lower(coalesce(v_order.payment_status,''))<>'paid' then
+  raise exception 'This order has no captured payment to refund.';
+ end if;
+ if exists(select 1 from public.order_change_requests where order_id=p_order_id and status='pending_vendor') then
+  raise exception 'A missing-item report is already waiting for this order.';
+ end if;
+
+ for v_req in select value from jsonb_array_elements(p_missing_items)
+ loop
+  v_item_id:=trim(coalesce(v_req->>'item_id',v_req->>'id',v_req->>'menu_item_id',''));
+  v_qty:=coalesce(nullif(v_req->>'quantity','')::integer,0);
+  if v_item_id='' or v_qty<1 then raise exception 'Each report item needs a valid item and quantity.'; end if;
+  if v_item_id=any(v_seen) then raise exception 'The same item was selected more than once.'; end if;
+  v_seen:=array_append(v_seen,v_item_id);
+
+  select value into v_line from jsonb_array_elements(v_order.items)
+   where coalesce(value->>'id',value->>'menu_item_id')=v_item_id limit 1;
+  if v_line is null then raise exception 'A selected item does not belong to this delivered order.'; end if;
+  v_line_qty:=greatest(1,coalesce(nullif(v_line->>'quantity','')::integer,nullif(v_line->>'qty','')::integer,1));
+  v_price:=coalesce(nullif(v_line->>'unit_price','')::numeric,nullif(v_line->>'price','')::numeric,nullif(v_line->>'line_total','')::numeric/v_line_qty);
+  v_name:=coalesce(v_line->>'name',v_line->>'item_name','Item');
+  if v_price is null or v_price<=0 then raise exception 'A valid saved price is missing for %.',v_name; end if;
+
+  select coalesce(sum(quantity),0)::integer into v_refunded_qty
+  from public.order_refunds
+  where order_id=p_order_id and item_id=v_item_id
+    and status not in ('failed','cancelled')
+    and idempotency_key not like 'ORDER-CHANGE:%';
+  if v_qty>v_line_qty-coalesce(v_refunded_qty,0) then
+   raise exception 'Some of this item quantity has already been refunded.';
+  end if;
+
+  v_gross:=v_gross+(v_price*v_qty);
+  v_missing:=v_missing||jsonb_build_array(jsonb_build_object(
+   'item_id',v_item_id,'id',v_item_id,'name',v_name,'quantity',v_qty,
+   'unit_price',v_price,'line_total',round(v_price*v_qty,2)
+  ));
+ end loop;
+
+ v_discount:=case when coalesce(v_order.total,0)>0
+  then round(coalesce(v_order.discount_amount,0)*least(1,v_gross/v_order.total),2) else 0 end;
+ v_refund:=greatest(0,v_gross-v_discount);
+
+ insert into public.order_change_requests(
+  order_id,vendor_id,customer_id,change_type,missing_items,remaining_items,
+  replacement_options,reason,original_total,remaining_total,refund_amount,
+  discount_refund,status,expires_at,created_by
+ ) values (
+  v_order.id,v_order.vendor_id,v_order.customer_id,'partial_refund',v_missing,
+  coalesce(v_order.items,'[]'::jsonb),'[]'::jsonb,trim(p_reason),
+  coalesce(v_order.total,0),coalesce(v_order.total,0),v_refund,v_discount,
+  'pending_vendor',now()+interval '10 minutes',auth.uid()
+ ) returning * into v_result;
+
+ insert into public.customer_notifications(customer_id,title,message,notification_type,related_order_id)
+ values(v_order.customer_id,'Missing-item report received',
+  'Your missing-item report has been sent to the vendor. If the vendor does not respond within 10 minutes, the refund will be credited automatically.',
+  'missing_item_report',v_order.id);
+ return v_result;
+end;
+$function$
+
+
+CREATE OR REPLACE FUNCTION public.expire_pending_order_change_requests()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+ v_request record;
+ v_previous_sub text;
+ v_previous_claims text;
+ v_result jsonb;
+ v_count integer:=0;
+begin
+ v_previous_sub:=current_setting('request.jwt.claim.sub',true);
+ v_previous_claims:=current_setting('request.jwt.claims',true);
+
+ for v_request in
+  select id,customer_id as actor_id,'customer_cancel'::text as task
+  from public.order_change_requests
+  where status='pending_customer' and expires_at<=now()
+  order by expires_at for update skip locked limit 100
+ loop
+  perform set_config('request.jwt.claim.sub',v_request.actor_id::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_request.actor_id::text,'role','authenticated')::text,true);
+  update public.order_change_requests set expires_at=now()+interval '1 minute',updated_at=now()
+  where id=v_request.id and status='pending_customer';
+  v_result:=public.customer_respond_order_change_request_v2(v_request.id,'cancel');
+  if coalesce(v_result->>'success','false')='true' then v_count:=v_count+1; end if;
+ end loop;
+
+ for v_request in
+  select r.id,v.owner_id as actor_id
+  from public.order_change_requests r
+  join public.vendors v on v.id=r.vendor_id
+  where r.status='pending_vendor' and r.expires_at<=now()
+  order by r.expires_at for update of r skip locked limit 100
+ loop
+  perform set_config('request.jwt.claim.sub',v_request.actor_id::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',v_request.actor_id::text,'role','authenticated')::text,true);
+  v_result:=public.vendor_respond_missing_item_report(v_request.id,'approve');
+  if coalesce(v_result->>'success','false')='true' then v_count:=v_count+1; end if;
+ end loop;
+
+ perform set_config('request.jwt.claim.sub',coalesce(v_previous_sub,''),true);
+ perform set_config('request.jwt.claims',coalesce(v_previous_claims,''),true);
+ return v_count;
+exception when others then
+ perform set_config('request.jwt.claim.sub',coalesce(v_previous_sub,''),true);
+ perform set_config('request.jwt.claims',coalesce(v_previous_claims,''),true);
+ raise;
+end;
+$function$
+
+
+CREATE OR REPLACE FUNCTION public.vendor_respond_missing_item_report(p_request_id uuid, p_action text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+ v_request public.order_change_requests%rowtype;
+ v_order public.orders%rowtype;
+ v_vendor_owner uuid;
+ v_action text:=lower(trim(coalesce(p_action,'')));
+ v_item jsonb;
+ v_item_id text;
+ v_qty integer;
+ v_gross numeric(12,2);
+ v_commission numeric(12,2);
+ v_vendor_debit numeric(12,2);
+ v_commission_left numeric(12,2);
+ v_total_commission numeric(12,2):=0;
+ v_total_vendor_debit numeric(12,2):=0;
+ v_tx uuid;
+ v_reference text;
+ v_rows integer;
+begin
+ if auth.uid() is null then raise exception 'Vendor login required.'; end if;
+ if v_action not in ('approve','deny') then raise exception 'Choose approve or deny.'; end if;
+
+ select r.* into v_request
+ from public.order_change_requests r
+ join public.vendors v on v.id=r.vendor_id
+ where r.id=p_request_id and v.owner_id=auth.uid()
+ for update of r;
+ if not found then raise exception 'Missing-item report not found for this vendor.'; end if;
+ if v_request.status<>'pending_vendor' then
+  return jsonb_build_object('success',false,'status',v_request.status,'message','This report has already been resolved.');
+ end if;
+ if v_request.expires_at<=now() then v_action:='approve'; end if;
+
+ select * into v_order from public.orders where id=v_request.order_id for update;
+ if not found or v_order.status::text<>'delivered' then raise exception 'This delivered order is no longer eligible for a missing-item report.'; end if;
+
+ if v_action='deny' then
+  update public.order_change_requests set status='denied',responded_at=now(),updated_at=now() where id=v_request.id;
+  insert into public.customer_notifications(customer_id,title,message,notification_type,related_order_id)
+  values(v_order.customer_id,'Missing-item report disputed',
+   'The vendor has disputed your missing-item report. Please contact Zenzora Support if you still need help.',
+   'missing_item_report_disputed',v_order.id);
+  return jsonb_build_object('success',true,'status','denied','message','Report disputed. The customer has been notified.');
+ end if;
+
+ perform set_config('quickeats.internal_financial_write','order_change',true);
+ v_commission_left:=coalesce(v_order.commission_amount,0);
+
+ for v_item in select value from jsonb_array_elements(v_request.missing_items)
+ loop
+  v_item_id:=v_item->>'item_id';
+  v_qty:=(v_item->>'quantity')::integer;
+  v_gross:=(v_item->>'line_total')::numeric;
+  v_commission:=case when coalesce(v_order.total,0)>0
+   then least(v_commission_left,round(v_gross*coalesce(v_order.commission_amount,0)/v_order.total,2))
+   else 0 end;
+  v_commission_left:=greatest(0,v_commission_left-v_commission);
+  v_vendor_debit:=greatest(0,v_gross-v_commission);
+  v_reference:='POST-DELIVERY-REPORT:'||v_request.id::text||':'||v_item_id;
+
+  insert into public.vendor_transactions(vendor_id,order_id,type,gross,commission,amount,note)
+  values(v_order.vendor_id,v_order.id,'refund',-v_gross,-v_commission,-v_vendor_debit,
+   'Approved missing-item report · '||coalesce(v_item->>'name','Item'))
+  returning id into v_tx;
+
+  insert into public.order_refunds(
+   order_id,vendor_id,item_id,item_name,quantity,amount,amount_kobo,
+   payment_reference,reason,status,idempotency_key,created_by,
+   vendor_debit,commission_reversed,provider_status,provider_response,
+   wallet_adjusted_at,vendor_transaction_id
+  ) values (
+   v_order.id,v_order.vendor_id,v_item_id,coalesce(v_item->>'name','Item'),v_qty,v_gross,
+   round(v_gross*100)::bigint,coalesce(v_order.payment_reference,'WALLET-ORDER:'||v_order.id::text),
+   'Customer missing-item report approved: '||v_request.reason,'processed',v_reference,
+   auth.uid(),v_vendor_debit,v_commission,'processed',
+   jsonb_build_object('refund_method','zenzora_wallet','order_change_request_id',v_request.id),
+   now(),v_tx
+  ) on conflict(idempotency_key) do nothing;
+
+  get diagnostics v_rows=row_count;
+  if v_rows=1 then
+   insert into public.vendor_wallets(vendor_id,available_balance,total_earned,total_commission,updated_at)
+   values(v_order.vendor_id,-v_vendor_debit,-v_vendor_debit,-v_commission,now())
+   on conflict(vendor_id) do update set
+    available_balance=public.vendor_wallets.available_balance-v_vendor_debit,
+    total_earned=public.vendor_wallets.total_earned-v_vendor_debit,
+    total_commission=greatest(0,public.vendor_wallets.total_commission-v_commission),
+    updated_at=now();
+   update public.platform_earnings set commission=greatest(0,commission-v_commission) where order_id=v_order.id;
+   v_total_commission:=v_total_commission+v_commission;
+   v_total_vendor_debit:=v_total_vendor_debit+v_vendor_debit;
+  end if;
+ end loop;
+
+ insert into public.customer_wallets(user_id,balance) values(v_order.customer_id,0)
+ on conflict(user_id) do nothing;
+ insert into public.customer_wallet_transactions(user_id,transaction_type,amount,reference,description,metadata)
+ values(v_order.customer_id,'credit',v_request.refund_amount,
+  'POST-DELIVERY-REPORT-WALLET:'||v_request.id::text,
+  'Missing-item refund approved by vendor',
+  jsonb_build_object('order_id',v_order.id,'order_change_request_id',v_request.id))
+ on conflict(reference) do nothing;
+ get diagnostics v_rows=row_count;
+ if v_rows=1 then
+  update public.customer_wallets set balance=balance+v_request.refund_amount,updated_at=now()
+  where user_id=v_order.customer_id;
+ end if;
+
+ update public.orders set
+  commission_amount=greatest(0,coalesce(commission_amount,0)-v_total_commission),
+  vendor_net=greatest(0,coalesce(vendor_net,0)-v_total_vendor_debit),
+  refunded_amount=coalesce(refunded_amount,0)+v_request.refund_amount,
+  is_partially_refunded=true,
+  updated_at=now()
+ where id=v_order.id;
+
+ update public.order_change_requests set status='approved_refund',responded_at=now(),updated_at=now()
+ where id=v_request.id;
+ insert into public.customer_notifications(customer_id,title,message,notification_type,related_order_id)
+ values(v_order.customer_id,'Missing-item refund approved',
+  '₦'||to_char(v_request.refund_amount,'FM999,999,990.00')||' has been credited to your Zenzora Wallet.',
+  'refund_completed',v_order.id);
+ return jsonb_build_object('success',true,'status','approved_refund','refund_amount',v_request.refund_amount,
+  'message','Missing-item refund approved and credited to the customer wallet.');
+end;
+$function$
+
+
+revoke all on function public.customer_report_missing_items(uuid,jsonb,text) from public,anon;
+grant execute on function public.customer_report_missing_items(uuid,jsonb,text) to authenticated;
+revoke all on function public.vendor_respond_missing_item_report(uuid,text) from public,anon;
+grant execute on function public.vendor_respond_missing_item_report(uuid,text) to authenticated;
+revoke all on function public.expire_pending_order_change_requests() from public,anon,authenticated;
+grant execute on function public.expire_pending_order_change_requests() to service_role;
