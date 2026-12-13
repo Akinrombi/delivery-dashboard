@@ -1075,7 +1075,9 @@
     panel.style.cssText="margin-top:14px;padding:16px;border:1px solid #dbe7df;border-radius:16px;background:#f8fcf9;";
     if(order.has_pending_change){
       panel.innerHTML='<div style="font-weight:900;color:#166534;font-size:14px">Waiting for customer decision</div><p style="margin:7px 0 0;color:#64748b;font-size:12px;line-height:1.5">The customer has 5 minutes to choose. This order cannot move to pickup or delivery until the customer responds.</p>';
-    }else if(!rows.length || ["cancelled","delivered","picked_up","on_the_way","arrived_at_customer"].includes(String(order.status||"").toLowerCase())){
+    }else if(String(order.status||"").toLowerCase()==="delivered"){
+      panel.innerHTML='<div style="font-weight:900;font-size:13px">Delivered order</div><p style="margin:6px 0 0;color:#64748b;font-size:12px">Any customer missing-item report will appear in the review panel below.</p>';
+    }else if(!rows.length || ["cancelled","picked_up","on_the_way","arrived_at_customer"].includes(String(order.status||"").toLowerCase())){
       panel.innerHTML='<div style="font-weight:900;font-size:13px">Item change requests unavailable</div><p style="margin:6px 0 0;color:#64748b;font-size:12px">This order has no editable item lines or has already progressed too far.</p>';
     }else{
       const itemMarkup=rows.map((item,index)=>{
