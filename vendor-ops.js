@@ -1283,7 +1283,8 @@
     if(!vendor?.id||!supabaseClient)return;
     if(changeChannel)supabaseClient.removeChannel(changeChannel);
     changeChannel=supabaseClient.channel("vendor-order-change-requests-"+vendor.id)
-      .on("postgres_changes",{event:"*",schema:"public",table:"order_change_requests",filter:"vendor_id=eq."+vendor.id},async()=>{
+      .on("postgres_changes",{event:"*",schema:"public",table:"order_change_requests",filter:"vendor_id=eq."+vendor.id},async(payload)=>{
+        if(payload?.new?.status==="pending_vendor")toast("A customer reported a missing item on a delivered order. Open the order to review it.");
         await loadOrders();
         renderOrders();
         updateDashboard();
