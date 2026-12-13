@@ -81,8 +81,9 @@ CREATE OR REPLACE FUNCTION public.block_order_progress_with_pending_change()
 AS $function$
 begin
   if old.has_pending_change is true
+     and new.has_pending_change is true
      and new.status::text is distinct from old.status::text
-     and new.status::text in ('ready_for_pickup','ready_for_rider','picked_up','on_the_way','delivered') then
+     and new.status::text in ('ready_for_pickup','ready_for_rider','picked_up','on_the_way','delivered','cancelled') then
     raise exception 'Wait for the customer to respond to the item-change request before moving this order forward.';
   end if;
   return new;
@@ -147,9 +148,9 @@ begin
     return jsonb_build_object('success',false,'status',v_request.status,'message','This request has already been answered.');
   end if;
   if v_request.expires_at<=now() then
-    update public.order_change_requests set status='expired',responded_at=now(),updated_at=now() where id=v_request.id;
-    update public.orders set has_pending_change=false,updated_at=now() where id=v_request.order_id;
-    return jsonb_build_object('success',false,'status','expired','message','The response window has expired. Contact the vendor for help.');
+    -- No response before the deadline: default to full cancellation and wallet refund.
+    v_action:='cancel';
+    update public.order_change_requests set expires_at=now()+interval '1 minute',updated_at=now() where id=v_request.id;
   end if;
 
   select * into v_order from public.orders where id=v_request.order_id and customer_id=auth.uid() for update;
@@ -298,7 +299,7 @@ declare
 begin
   if v_action in ('continue','cancel') then
     v_result:=public.customer_respond_order_change_request(p_request_id,v_action);
-    if coalesce(v_result->>'success','false')='true' and v_action='cancel' then
+    if coalesce(v_result->>'success','false')='true' and v_result->>'status'='cancelled_full' then
       perform set_config('quickeats.internal_financial_write','order_change',true);
       update public.orders set vendor_net=0,commission_amount=0 where id=(
         select order_id from public.order_change_requests where id=p_request_id and customer_id=auth.uid()
