@@ -382,7 +382,7 @@
         notify("An older offline action could not be matched safely to your vendor account. Please verify that change in your dashboard.","error");
         continue;
       }
-      if(action.user_id !== currentUser?.id || action.vendor_id !== vendor.id){
+      if(action.user_id !== currentUser?.id || action.vendor_id !== vendor?.id){
         continue;
       }
       try{
