@@ -5232,69 +5232,126 @@ function playVendorNewOrderAlert(){
 
 function subscribeRealtime(){
 
-  if(!vendor){
+  if(!vendor?.id){
     return;
   }
 
+  const subscribedVendorId = vendor.id;
 
   if(realtimeChannel){
-
-    supabaseClient.removeChannel(
-      realtimeChannel
-    );
-
+    supabaseClient.removeChannel(realtimeChannel);
     realtimeChannel = null;
-
   }
 
+  if(subscribeRealtime.retryTimer){
+    clearTimeout(subscribeRealtime.retryTimer);
+    subscribeRealtime.retryTimer = null;
+  }
 
-  realtimeChannel =
-    supabaseClient
-      .channel(
-        "vendor-orders-" + vendor.id
-      )
-      .on(
-        "postgres_changes",
-        {
-          event:"*",
-          schema:"public",
-          table:"orders",
-          filter:
-            `vendor_id=eq.${vendor.id}`
-        },
-        async payload=>{
+  const channel = supabaseClient
+    .channel("vendor-orders-" + subscribedVendorId)
+    .on(
+      "postgres_changes",
+      {
+        event:"*",
+        schema:"public",
+        table:"orders",
+        filter:`vendor_id=eq.${subscribedVendorId}`
+      },
+      async payload=>{
+        if(!vendor || vendor.id !== subscribedVendorId) return;
 
-          console.log(
-            "Vendor order realtime update:",
-            payload
-          );
-
-          // Only a genuinely new INSERT should alert the vendor.
-          // UPDATE events refresh the interface silently; they are not new orders.
-          if(payload?.eventType === "INSERT" && payload?.new?.id){
-            const orderId = String(payload.new.id);
-            if(!recentlyAlertedOrderIds.has(orderId)){
-              recentlyAlertedOrderIds.add(orderId);
-              if(recentlyAlertedOrderIds.size > 200){
-                recentlyAlertedOrderIds.delete(recentlyAlertedOrderIds.values().next().value);
-              }
-              playVendorNewOrderAlert();
-              toast("🔔 NEW ORDER RECEIVED! Check your orders now.", "success");
+        // Only a genuinely new INSERT should alert the vendor.
+        if(payload?.eventType === "INSERT" && payload?.new?.id){
+          const orderId = String(payload.new.id);
+          if(!recentlyAlertedOrderIds.has(orderId)){
+            recentlyAlertedOrderIds.add(orderId);
+            if(recentlyAlertedOrderIds.size > 200){
+              recentlyAlertedOrderIds.delete(recentlyAlertedOrderIds.values().next().value);
             }
+            playVendorNewOrderAlert();
+            toast("🔔 NEW ORDER RECEIVED! Check your orders now.", "success");
           }
-
-          await loadOrders();
-
-          renderOrders();
-          updateDashboard();
-          renderEarnings();
-
         }
-      )
-      .subscribe();
 
+        await loadOrders();
+        renderOrders();
+        updateDashboard();
+        renderEarnings();
+      }
+    )
+    .subscribe(status=>{
+      // Ignore late status events from a channel belonging to a previous account.
+      if(realtimeChannel !== channel) return;
+
+      if(status === "SUBSCRIBED"){
+        subscribeRealtime.retryAttempt = 0;
+        if(subscribeRealtime.retryTimer){
+          clearTimeout(subscribeRealtime.retryTimer);
+          subscribeRealtime.retryTimer = null;
+        }
+        return;
+      }
+
+      if(["CHANNEL_ERROR","TIMED_OUT","CLOSED"].includes(status)){
+        if(subscribeRealtime.retryTimer) clearTimeout(subscribeRealtime.retryTimer);
+        const attempt = subscribeRealtime.retryAttempt || 0;
+        const delay = Math.min(30000, 1000 * Math.pow(2, Math.min(attempt, 5)));
+        subscribeRealtime.retryAttempt = attempt + 1;
+
+        subscribeRealtime.retryTimer = setTimeout(()=>{
+          subscribeRealtime.retryTimer = null;
+          if(!vendor || vendor.id !== subscribedVendorId || realtimeChannel !== channel) return;
+          supabaseClient.removeChannel(channel);
+          realtimeChannel = null;
+          subscribeRealtime();
+        }, delay);
+      }
+    });
+
+  realtimeChannel = channel;
+
+  // Realtime can miss events while a phone sleeps or changes networks.
+  // A lightweight refresh reconciles the vendor's current order list.
+  if(!subscribeRealtime.pollTimer){
+    subscribeRealtime.pollTimer = setInterval(async ()=>{
+      if(!vendor?.id || document.hidden || !navigator.onLine) return;
+      try{
+        await loadOrders();
+        renderOrders();
+        updateDashboard();
+        renderEarnings();
+        if(!realtimeChannel) subscribeRealtime();
+      }catch(error){
+        console.warn("Vendor order reconciliation failed:", error);
+      }
+    }, 45000);
+  }
+
+  if(!subscribeRealtime.networkHandlersInstalled){
+    window.addEventListener("online", ()=>{
+      if(!vendor?.id) return;
+      loadOrders().then(()=>{
+        renderOrders();
+        updateDashboard();
+        renderEarnings();
+        subscribeRealtime();
+      }).catch(error=>console.warn("Vendor order reconnect refresh failed:", error));
+    });
+
+    document.addEventListener("visibilitychange", ()=>{
+      if(document.hidden || !vendor?.id || !navigator.onLine) return;
+      loadOrders().then(()=>{
+        renderOrders();
+        updateDashboard();
+        renderEarnings();
+        if(!realtimeChannel) subscribeRealtime();
+      }).catch(error=>console.warn("Vendor foreground refresh failed:", error));
+    });
+
+    subscribeRealtime.networkHandlersInstalled = true;
+  }
 }
-
 
 /* =========================================================
    LOGOUT
