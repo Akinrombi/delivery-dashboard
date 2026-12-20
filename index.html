@@ -3120,7 +3120,7 @@ function orderActionHtml(order){
     actions += `
       <button
         class="btn btn-primary btn-small"
-        onclick="updateOrder('${order.id}','preparing')"
+        onclick="updateOrder('${order.id}','vendor_accepted')"
       >
         Accept
       </button>
@@ -3130,6 +3130,19 @@ function orderActionHtml(order){
         onclick="updateOrder('${order.id}','cancelled')"
       >
         Reject
+      </button>
+    `;
+
+  }
+
+  else if(status === "vendor_accepted"){
+
+    actions += `
+      <button
+        class="btn btn-primary btn-small"
+        onclick="updateOrder('${order.id}','preparing')"
+      >
+        Start Preparing
       </button>
     `;
 
@@ -3187,7 +3200,7 @@ function orderActionHtml(order){
 
 
 function autoReadyHint(order){
-  if(!order || !["new","preparing"].includes(order.status) || order.rider_id) return "";
+  if(!order || !["new","vendor_accepted"].includes(order.status) || order.rider_id) return "";
   const createdAt = new Date(order.created_at || 0).getTime();
   if(!Number.isFinite(createdAt) || createdAt <= 0) return "";
   const remaining = 30 * 60 * 1000 - (Date.now() - createdAt);
