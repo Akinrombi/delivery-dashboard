@@ -2287,8 +2287,9 @@ async function registerVendor(){
     return;
   }
 
+  // Keep pending registration details isolated by email on shared devices.
   localStorage.setItem(
-    "quickeats_vendor_profile",
+    "zenzora_vendor_profile:" + email.toLowerCase(),
     JSON.stringify({
       store_name:storeName,
       address,
@@ -2544,20 +2545,16 @@ async function loadVendor(){
     if(!vendor){
 
       let savedProfile = {};
+      const profileStorageKey = currentUser.email
+        ? "zenzora_vendor_profile:" + currentUser.email.toLowerCase()
+        : null;
 
       try{
-
-        savedProfile =
-          JSON.parse(
-            localStorage.getItem(
-              "quickeats_vendor_profile"
-            ) || "{}"
-          );
-
+        savedProfile = profileStorageKey
+          ? JSON.parse(localStorage.getItem(profileStorageKey) || "{}")
+          : {};
       }catch(e){
-
         savedProfile = {};
-
       }
 
       const metadata =
@@ -2634,6 +2631,13 @@ async function loadVendor(){
 
       return;
     }
+
+    // Remove registration data only after the authenticated vendor profile is loaded.
+    if(currentUser.email){
+      localStorage.removeItem("zenzora_vendor_profile:" + currentUser.email.toLowerCase());
+    }
+    // Clear the legacy shared key; it was not safe to reuse across accounts.
+    localStorage.removeItem("quickeats_vendor_profile");
 
 
     const welcome =
