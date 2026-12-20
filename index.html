@@ -2039,6 +2039,7 @@ let vendorPayoutDetails = { bank_name:"", account_number:"" };
 const VENDOR_PROFILE_COLUMNS = "id,owner_id,store_name,address,lat,lng,is_open,accepting_orders,created_at,phone,open_time,close_time,latitude,longitude,landmark,service_region,store_logo_url";
 let menuItems = [];
 let orders = [];
+let ordersVendorId = null;
 let ordersHasMore = true;
 let ordersLoadingMore = false;
 const ORDERS_PAGE_SIZE = 100;
@@ -3074,6 +3075,12 @@ async function loadOrders({append=false}={}){
 
   if(!vendor || ordersLoadingMore || (append && !ordersHasMore)){
     return;
+  }
+
+  if(ordersVendorId !== vendor.id){
+    orders = [];
+    ordersHasMore = true;
+    ordersVendorId = vendor.id;
   }
 
   ordersLoadingMore = true;
