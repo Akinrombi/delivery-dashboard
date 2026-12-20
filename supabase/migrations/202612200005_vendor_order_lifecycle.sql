@@ -216,6 +216,62 @@ BEGIN
 END;
 $function$;
 
+
+-- Do not allow the legacy four-digit pickup PIN to bypass the dedicated
+-- six-digit rider/vendor handover code.
+CREATE OR REPLACE FUNCTION public.guard_vendor_handover_code()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $function$
+BEGIN
+  IF NEW.status::text = 'picked_up'
+     AND OLD.status::text IS DISTINCT FROM 'picked_up'
+     AND current_setting('zenzora.vendor_handover_verified', true) IS DISTINCT FROM 'on' THEN
+    RAISE EXCEPTION 'Rider pickup must be verified with the six-digit vendor handover code.';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS trg_guard_vendor_handover_code ON public.orders;
+CREATE TRIGGER trg_guard_vendor_handover_code
+BEFORE UPDATE OF status ON public.orders
+FOR EACH ROW
+EXECUTE FUNCTION public.guard_vendor_handover_code();
+
+CREATE OR REPLACE FUNCTION public.rider_confirm_vendor_handover(
+  p_order_id uuid,
+  p_code text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+DECLARE
+  v_result jsonb;
+BEGIN
+  PERFORM set_config('zenzora.vendor_handover_verified','on',true);
+  v_result := public.rider_verify_vendor_pickup_code(p_order_id,p_code);
+  PERFORM set_config('zenzora.vendor_handover_verified','',true);
+  RETURN v_result;
+EXCEPTION WHEN OTHERS THEN
+  PERFORM set_config('zenzora.vendor_handover_verified','',true);
+  RAISE;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.rider_verify_vendor_pickup_code(uuid,text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rider_confirm_vendor_handover(uuid,text)
+  TO authenticated;
+
+-- Retire the old vendor-entered 4-digit path; the vendor now shows the
+-- six-digit code and the assigned rider verifies it in the rider app.
+REVOKE ALL ON FUNCTION public.vendor_verify_rider_pickup_code(uuid,text)
+  FROM PUBLIC, anon, authenticated;
+
 -- Use the dedicated six-digit vendor handover-code flow on both apps.
 ALTER FUNCTION public.vendor_get_order_pickup_code(uuid) SET search_path = '';
 ALTER FUNCTION public.rider_verify_vendor_pickup_code(uuid, text) SET search_path = '';
