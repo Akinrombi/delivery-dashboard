@@ -33,6 +33,10 @@ BEGIN
      OR has_function_privilege('anon','public.vendor_get_order_pickup_code(uuid)','EXECUTE') THEN
     RAISE EXCEPTION 'Vendor handover code RPC grants are incorrect.';
   END IF;
+  IF has_function_privilege('authenticated','public.vendor_verify_rider_pickup_code(uuid,text)','EXECUTE')
+     OR has_function_privilege('authenticated','public.rider_verify_vendor_pickup_code(uuid,text)','EXECUTE') THEN
+    RAISE EXCEPTION 'Legacy pickup-code bypass RPCs are still callable.';
+  END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_trigger t
     JOIN pg_class c ON c.oid=t.tgrelid
