@@ -216,4 +216,9 @@ BEGIN
 END;
 $function$;
 
+-- Use the dedicated six-digit vendor handover-code flow on both apps.
+ALTER FUNCTION public.vendor_get_order_pickup_code(uuid) SET search_path = '';
+ALTER FUNCTION public.rider_verify_vendor_pickup_code(uuid, text) SET search_path = '';
+ALTER FUNCTION public.create_vendor_order_pickup_code() SET search_path = '';
+
 COMMIT;
