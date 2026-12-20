@@ -124,7 +124,120 @@ AFTER UPDATE OF status, payment_status ON public.orders
 FOR EACH ROW
 EXECUTE FUNCTION public.credit_vendor_order_payout();
 
--- Remove the unsafe default search path from the service-role payment processor.
-ALTER FUNCTION public.process_quickeats_paid_order(text, bigint) SET search_path = '';
+-- Use the same commission-rate fallback for Paystack, wallet and COD orders.
+CREATE OR REPLACE FUNCTION public.process_quickeats_paid_order(
+  p_reference text,
+  p_amount_kobo bigint
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+DECLARE
+  o public.orders%rowtype;
+  v public.vendors%rowtype;
+  v_rate numeric(7,4);
+  v_commission numeric(12,2);
+  v_net numeric(12,2);
+BEGIN
+  IF coalesce(auth.role(), '') <> 'service_role' THEN
+    RAISE EXCEPTION 'service role required';
+  END IF;
+
+  IF p_reference IS NULL OR length(trim(p_reference)) < 6
+     OR p_amount_kobo IS NULL OR p_amount_kobo < 1 THEN
+    RAISE EXCEPTION 'invalid payment verification arguments';
+  END IF;
+
+  SELECT * INTO o
+  FROM public.orders
+  WHERE payment_reference = p_reference
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'order reference not found';
+  END IF;
+
+  IF p_amount_kobo <> round((coalesce(o.total,0) + coalesce(o.delivery_fee,0)) * 100)::bigint THEN
+    RAISE EXCEPTION 'verified amount does not match order total';
+  END IF;
+
+  IF o.payment_status = 'paid' THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.vendor_transactions
+      WHERE order_id=o.id AND type='sale'
+    ) AND NOT EXISTS (
+      SELECT 1 FROM public.platform_earnings WHERE order_id=o.id
+    ) THEN
+      RAISE EXCEPTION 'order marked paid but earnings ledger is incomplete; admin reconciliation required';
+    END IF;
+    RETURN jsonb_build_object(
+      'ok',true,'already_processed',true,'order_id',o.id,'order_number',o.order_number
+    );
+  END IF;
+
+  SELECT * INTO v FROM public.vendors WHERE id=o.vendor_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'vendor not found';
+  END IF;
+
+  v_rate := coalesce(
+    v.commission_rate,
+    (SELECT value::numeric FROM public.platform_settings WHERE key='commission_rate'),
+    10
+  );
+  IF v_rate < 0 OR v_rate > 100 THEN
+    RAISE EXCEPTION 'vendor commission rate out of range';
+  END IF;
+
+  v_commission := round(coalesce(o.total,0) * v_rate / 100, 2);
+  v_net := round(coalesce(o.total,0) - v_commission, 2);
+
+  INSERT INTO public.vendor_wallets(
+    vendor_id,available_balance,total_earned,total_commission,updated_at
+  )
+  VALUES(v.id,0,0,0,now())
+  ON CONFLICT(vendor_id) DO NOTHING;
+
+  UPDATE public.vendor_wallets
+  SET available_balance=available_balance+v_net,
+      total_earned=total_earned+v_net,
+      total_commission=total_commission+v_commission,
+      updated_at=now()
+  WHERE vendor_id=v.id;
+
+  INSERT INTO public.vendor_transactions(
+    vendor_id,order_id,type,gross,commission,amount,note
+  )
+  VALUES(
+    v.id,o.id,'sale',coalesce(o.total,0),v_commission,v_net,
+    'Paid Zenzora order '||o.order_number
+  );
+
+  INSERT INTO public.platform_earnings(
+    order_id,gross_food,commission,delivery_fee,payment_reference
+  )
+  VALUES(o.id,coalesce(o.total,0),v_commission,coalesce(o.delivery_fee,0),p_reference);
+
+  UPDATE public.orders
+  SET payment_status='paid',
+      payment_paid_at=coalesce(payment_paid_at,now()),
+      status=case when status='awaiting_payment'
+        then 'new'::public.order_status_enum else status end,
+      wa_pending=false,
+      commission_rate=v_rate,
+      commission_amount=v_commission,
+      vendor_net=v_net,
+      updated_at=now()
+  WHERE id=o.id;
+
+  RETURN jsonb_build_object(
+    'ok',true,'already_processed',false,'order_id',o.id,'order_number',o.order_number,
+    'food_subtotal',coalesce(o.total,0),'delivery_fee',coalesce(o.delivery_fee,0),
+    'commission',v_commission,'vendor_net',v_net
+  );
+END;
+$function$;
 
 COMMIT;
