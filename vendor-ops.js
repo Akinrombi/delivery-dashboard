@@ -100,7 +100,7 @@
   }
 
   function addPrepTimeControls(order, existingHtml) {
-    if (!order || !["new", "preparing"].includes(String(order.status || "new"))) {
+    if (!order || !["new", "vendor_accepted", "preparing"].includes(String(order.status || "new"))) {
       return existingHtml;
     }
     const current = Number(order.est_prep_mins || 20);
@@ -406,15 +406,14 @@
 
   async function updateOrderOfflineFirst(orderId,status){
     try{
-      const normalizedStatus = status === "vendor_accepted" ? "preparing" :
-        status === "ready_for_pickup" ? "ready_for_pickup" : status;
+      const normalizedStatus = status;
       const response=await queueOrSend("order_status",{order_id:orderId,status:normalizedStatus});
       const item=Array.isArray(orders)?orders.find(order=>order.id===orderId):null;
       if(item) item.status=normalizedStatus;
       if(typeof renderOrders==="function") renderOrders();
       if(typeof updateDashboard==="function") updateDashboard();
       notify(response.queued?"Saved on this phone. It will send when internet returns.":(
-        normalizedStatus==="preparing"?"Order accepted.":normalizedStatus==="cancelled"?"Order cancelled.":normalizedStatus==="ready_for_pickup"?"Order marked ready for rider.":"Order updated."
+        normalizedStatus==="vendor_accepted"?"Order accepted. Start preparing when ready.":normalizedStatus==="preparing"?"Preparation started.":normalizedStatus==="cancelled"?"Order cancelled.":normalizedStatus==="ready_for_pickup"?"Order marked ready for rider.":"Order updated."
       ),"success");
     }catch(error){
       notify(error.message||"Could not update this order.","error");
