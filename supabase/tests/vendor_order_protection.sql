@@ -1,37 +1,27 @@
 BEGIN;
 
-SELECT plan(6);
-
-SELECT ok(
-  NOT has_table_privilege('anon', 'public.orders', 'DELETE'),
-  'anonymous clients cannot delete orders'
-);
-
-SELECT ok(
-  NOT has_table_privilege('authenticated', 'public.orders', 'DELETE'),
-  'authenticated vendors cannot delete orders'
-);
-
-SELECT ok(
-  NOT has_table_privilege('anon', 'public.orders', 'TRUNCATE'),
-  'anonymous clients cannot truncate orders'
-);
-
-SELECT ok(
-  NOT has_table_privilege('authenticated', 'public.orders', 'TRUNCATE'),
-  'authenticated vendors cannot truncate orders'
-);
-
-SELECT ok(
-  NOT has_table_privilege('anon', 'public.orders', 'INSERT'),
-  'anonymous clients cannot forge orders directly'
-);
-
-SELECT ok(
-  NOT has_table_privilege('authenticated', 'public.orders', 'INSERT'),
-  'authenticated vendors cannot forge orders directly'
-);
-
-SELECT * FROM finish();
+DO $test$
+BEGIN
+  IF has_table_privilege('anon','public.orders','INSERT')
+     OR has_table_privilege('authenticated','public.orders','INSERT') THEN
+    RAISE EXCEPTION 'Client roles must not insert orders directly.';
+  END IF;
+  IF has_table_privilege('anon','public.orders','DELETE')
+     OR has_table_privilege('authenticated','public.orders','DELETE') THEN
+    RAISE EXCEPTION 'Client roles must not delete orders.';
+  END IF;
+  IF has_table_privilege('anon','public.orders','TRUNCATE')
+     OR has_table_privilege('authenticated','public.orders','TRUNCATE') THEN
+    RAISE EXCEPTION 'Client roles must not truncate orders.';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname='public' AND tablename='orders'
+      AND policyname IN ('Vendors insert own orders','Vendors delete new or cancelled orders')
+  ) THEN
+    RAISE EXCEPTION 'Unsafe vendor order insert/delete policies remain.';
+  END IF;
+END;
+$test$;
 
 ROLLBACK;
