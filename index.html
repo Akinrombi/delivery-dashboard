@@ -5351,6 +5351,7 @@ function subscribeRealtime(){
         renderEarnings();
       }
     )
+    .on('postgres_changes',{event:'*',schema:'public',table:'order_change_requests',filter:`vendor_id=eq.${subscribedVendorId}`},async()=>{await loadOrders();renderOrders();})
     .subscribe(status=>{
       // Ignore late status events from a channel belonging to a previous account.
       if(realtimeChannel !== channel) return;
