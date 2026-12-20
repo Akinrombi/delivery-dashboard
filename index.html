@@ -2171,7 +2171,7 @@ function statusClass(status){
     return "status-new";
   }
 
-  if(status === "preparing"){
+  if(status === "vendor_accepted" || status === "preparing"){
     return "status-accepted";
   }
 
@@ -3534,9 +3534,11 @@ async function updateOrder(orderId,status){
 
 
     toast(
-      status === "preparing"
+      status === "vendor_accepted"
         ? "Order accepted."
-        : status === "ready_for_pickup"
+        : status === "preparing"
+          ? "Preparation started."
+          : status === "ready_for_pickup"
           ? "Order marked ready for pickup."
           : status === "cancelled"
             ? "Order cancelled."
@@ -4478,6 +4480,7 @@ function updateDashboard(){
 
   const pendingStatuses = [
     "new",
+    "vendor_accepted",
     "preparing",
     "ready_for_pickup",
     "rider_accepted",
