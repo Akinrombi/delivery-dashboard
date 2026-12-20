@@ -29,9 +29,12 @@ BEGIN
   END IF;
 
   IF p_options IS NULL
-     OR jsonb_typeof(p_options) IS DISTINCT FROM 'array'
-     OR jsonb_array_length(p_options) > 30 THEN
-    RAISE EXCEPTION 'Add between 0 and 30 menu options.';
+     OR jsonb_typeof(p_options) IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'Menu options must be provided as a JSON array.';
+  END IF;
+
+  IF jsonb_array_length(p_options) > 30 THEN
+    RAISE EXCEPTION 'Add no more than 30 menu options.';
   END IF;
 
   IF NOT EXISTS (
