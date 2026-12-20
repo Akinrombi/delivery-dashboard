@@ -5485,14 +5485,7 @@ supabaseClient.auth.onAuthStateChange(
    START
 ========================================================= */
 
-/* Refresh vendor orders every minute; the database independently enforces the 30-minute auto-ready rule. */
-setInterval(async () => {
-  if (!vendor || document.hidden) return;
-  await loadOrders();
-  renderOrders();
-  updateDashboard();
-  renderEarnings();
-}, 60000);
+/* subscribeRealtime() owns the reconnect and 45-second reconciliation loop. */
 
 
 checkSession();
