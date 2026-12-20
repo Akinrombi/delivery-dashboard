@@ -124,6 +124,130 @@ AFTER UPDATE OF status, payment_status ON public.orders
 FOR EACH ROW
 EXECUTE FUNCTION public.credit_vendor_order_payout();
 
+
+-- Prevent a rider from completing a cash-on-delivery order without explicitly
+-- confirming collection. The rider RPC below sets a transaction-local flag
+-- only after checking the assigned approved rider and the delivery PIN.
+CREATE OR REPLACE FUNCTION public.guard_cod_delivery_cash_confirmation()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $function$
+BEGIN
+  IF NEW.status::text = 'delivered'
+     AND OLD.status::text IS DISTINCT FROM 'delivered'
+     AND NEW.customer_payment_method = 'pay_on_delivery'
+     AND current_setting('zenzora.cash_collection_verified', true) IS DISTINCT FROM 'on' THEN
+    RAISE EXCEPTION 'Cash collection must be confirmed in the rider app before completing this COD order.';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS trg_guard_cod_delivery_cash_confirmation ON public.orders;
+CREATE TRIGGER trg_guard_cod_delivery_cash_confirmation
+BEFORE UPDATE OF status ON public.orders
+FOR EACH ROW
+EXECUTE FUNCTION public.guard_cod_delivery_cash_confirmation();
+
+CREATE OR REPLACE FUNCTION public.rider_complete_delivery_with_payment(
+  p_order_id uuid,
+  p_verification_code text,
+  p_cash_collected boolean DEFAULT false
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+DECLARE
+  v_order public.orders%rowtype;
+  v_result jsonb;
+  v_is_cod boolean;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RETURN jsonb_build_object('success',false,'message','Authentication required.');
+  END IF;
+
+  SELECT * INTO v_order
+  FROM public.orders
+  WHERE id = p_order_id
+  FOR UPDATE;
+
+  IF NOT FOUND
+     OR NOT EXISTS (
+       SELECT 1 FROM public.riders r
+       WHERE r.id = v_order.rider_id
+         AND r.user_id = auth.uid()
+         AND r.approval_status = 'approved'
+     ) THEN
+    RETURN jsonb_build_object('success',false,'message','This order is not assigned to your approved rider account.');
+  END IF;
+
+  IF v_order.status::text <> 'arrived_at_customer' THEN
+    RETURN jsonb_build_object('success',false,'message','Arrive at the customer location before completing delivery.');
+  END IF;
+
+  IF trim(coalesce(p_verification_code,'')) IS DISTINCT FROM v_order.delivery_code THEN
+    RETURN jsonb_build_object('success',false,'message','Incorrect delivery PIN.');
+  END IF;
+
+  v_is_cod := v_order.customer_payment_method = 'pay_on_delivery';
+
+  IF v_is_cod AND p_cash_collected IS DISTINCT FROM true THEN
+    RETURN jsonb_build_object('success',false,'message','Confirm that you collected the cash from the customer before completing this order.');
+  END IF;
+
+  IF NOT v_is_cod AND v_order.payment_status::text <> 'paid' THEN
+    RETURN jsonb_build_object('success',false,'message','Payment has not been confirmed. Contact Zenzora support before completing delivery.');
+  END IF;
+
+  IF v_is_cod THEN
+    PERFORM set_config('zenzora.cash_collection_verified','on',true);
+  END IF;
+
+  v_result := public.update_order_status(
+    p_order_id,
+    'delivered'::public.order_status_enum,
+    p_verification_code
+  );
+
+  PERFORM set_config('zenzora.cash_collection_verified','',true);
+
+  IF coalesce((v_result->>'success')::boolean,false) IS NOT TRUE THEN
+    RETURN v_result;
+  END IF;
+
+  IF v_is_cod THEN
+    UPDATE public.orders
+    SET payment_status = 'paid',
+        payment_paid_at = coalesce(payment_paid_at,now()),
+        updated_at = now()
+    WHERE id = p_order_id;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'success',true,
+    'message',CASE WHEN v_is_cod
+      THEN 'Delivery confirmed and cash collection recorded.'
+      ELSE 'Delivery confirmed.'
+    END
+  );
+EXCEPTION WHEN OTHERS THEN
+  PERFORM set_config('zenzora.cash_collection_verified','',true);
+  RAISE;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.rider_complete_delivery_with_payment(uuid,text,boolean)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.rider_complete_delivery_with_payment(uuid,text,boolean)
+  TO authenticated;
+
+-- Pin the legacy rider status RPC to a safe search path as well.
+ALTER FUNCTION public.update_order_status(uuid, public.order_status_enum, text)
+  SET search_path = '';
+
 -- Use the same commission-rate fallback for Paystack, wallet and COD orders.
 CREATE OR REPLACE FUNCTION public.process_quickeats_paid_order(
   p_reference text,
