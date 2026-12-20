@@ -8,6 +8,10 @@ DROP POLICY IF EXISTS "Vendors insert own orders" ON public.orders;
 -- trusted Edge Functions / service-role RPCs, not direct browser inserts.
 REVOKE INSERT, DELETE, TRUNCATE ON TABLE public.orders FROM PUBLIC, anon, authenticated;
 
+-- Admin policy helpers are SECURITY DEFINER and must not inherit a mutable search path.
+ALTER FUNCTION public.is_admin() SET search_path = '';
+ALTER FUNCTION public.quickeats_is_admin() SET search_path = '';
+
 -- Match the main vendor order-list filter and sort.
 CREATE INDEX IF NOT EXISTS orders_vendor_created_at_idx
   ON public.orders (vendor_id, created_at DESC);
