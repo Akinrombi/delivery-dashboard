@@ -287,7 +287,7 @@ BEGIN
     RAISE EXCEPTION 'order reference not found';
   END IF;
 
-  IF p_amount_kobo <> round((coalesce(o.total,0) + coalesce(o.delivery_fee,0)) * 100)::bigint THEN
+  IF p_amount_kobo <> round((coalesce(o.total,0) - coalesce(o.discount_amount,0) - coalesce(o.wallet_amount,0) + coalesce(o.delivery_fee,0)) * 100)::bigint THEN
     RAISE EXCEPTION 'verified amount does not match order total';
   END IF;
 
