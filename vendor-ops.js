@@ -349,9 +349,14 @@
     const action={
       action_id:makeActionId(),
       action_type:actionType,
+      user_id:currentUser?.id || null,
+      vendor_id:vendor?.id || null,
       payload,
       created_at:Date.now()
     };
+    if(!action.user_id || !action.vendor_id){
+      throw new Error("Your vendor session is not ready. Sign in again before making changes.");
+    }
     try{
       if(!navigator.onLine) throw new TypeError("Offline");
       const result=await sendAction(action);
@@ -370,12 +375,22 @@
     let queue;
     try{ queue=await allQueued(); }catch(error){ console.warn("Offline queue unavailable",error); return; }
     for(const action of queue){
+      // Never replay an offline action under a different vendor account.
+      // Legacy queue entries without an owner cannot be safely attributed.
+      if(!action.user_id || !action.vendor_id){
+        await removeQueued(action.action_id);
+        notify("An older offline action could not be matched safely to your vendor account. Please verify that change in your dashboard.","error");
+        continue;
+      }
+      if(action.user_id !== currentUser?.id || action.vendor_id !== vendor.id){
+        continue;
+      }
       try{
         await sendAction(action);
         await removeQueued(action.action_id);
       }catch(error){
         if(isNetworkError(error)) break;
-        // Keep the action in the queue. Later actions must not overtake it.
+        // Keep the action in the queue. Later actions for this account must not overtake it.
         console.warn("Queued vendor action needs attention:",error);
         notify("A saved action needs attention: " + (error.message || "Please reconnect and try again."),"error");
         break;
