@@ -221,11 +221,13 @@ BEGIN
   END IF;
 
   IF v_is_cod THEN
+    PERFORM set_config('quickeats.internal_financial_write','order_change',true);
     UPDATE public.orders
     SET payment_status = 'paid',
         payment_paid_at = coalesce(payment_paid_at,now()),
         updated_at = now()
     WHERE id = p_order_id;
+    PERFORM set_config('quickeats.internal_financial_write','',true);
   END IF;
 
   RETURN jsonb_build_object(
