@@ -31,9 +31,11 @@ const [or,wr,tr,mr,fr,ar]=await Promise.all([
  db.from("orders").select("id,order_number,total,status,created_at,delivered_at,items,commission_amount,vendor_net").eq("vendor_id",vendor.id).gte("created_at",start+"T00:00:00").lt("created_at",endExclusive.toISOString()).order("created_at",{ascending:false}),
  db.from("vendor_wallets").select("available_balance,total_earned,total_commission").eq("vendor_id",vendor.id).maybeSingle(),
  db.from("vendor_transactions").select("type,amount,gross,commission,note,created_at").eq("vendor_id",vendor.id).order("created_at",{ascending:false}).limit(30),
- db.from("menu_items").select("id,name,in_stock").eq("vendor_id",vendor.id)
+ db.from("menu_items").select("id,name,in_stock").eq("vendor_id",vendor.id),
+ db.from("order_refunds").select("created_at,item_name,quantity,amount,status,reason").eq("vendor_id",vendor.id).gte("created_at",start+"T00:00:00").lt("created_at",endExclusive.toISOString()).order("created_at",{ascending:false}),
+ db.from("order_adjustments").select("created_at,original_item,replacement_item,status,reason,expires_at").eq("vendor_id",vendor.id).gte("created_at",start+"T00:00:00").lt("created_at",endExclusive.toISOString()).order("created_at",{ascending:false})
 ]);
-for(const x of [or,wr,tr,mr])if(x.error)throw x.error;
+for(const x of [or,wr,tr,mr,fr,ar])if(x.error)throw x.error;
 const all=or.data||[],done=all.filter(o=>o.status==="delivered"),sales=done.reduce((s,o)=>s+Number(o.total||0),0);
 $("orders").textContent=all.length;$("completed").textContent=done.length;$("sales").textContent=money(sales);$("average").textContent=money(done.length?sales/done.length:0);
 $("balance").textContent=money(wr.data?.available_balance);$("earned").textContent=money(wr.data?.total_earned);$("menuCount").textContent=(mr.data||[]).length;$("outStock").textContent=(mr.data||[]).filter(m=>!m.in_stock).length;
