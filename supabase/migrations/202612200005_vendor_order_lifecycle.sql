@@ -264,7 +264,14 @@ $function$;
 
 REVOKE ALL ON FUNCTION public.rider_verify_vendor_pickup_code(uuid,text)
   FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.rider_confirm_vendor_handover(uuid,text)
+  FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.rider_confirm_vendor_handover(uuid,text)
+  TO authenticated;
+
+REVOKE ALL ON FUNCTION public.vendor_get_order_pickup_code(uuid)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.vendor_get_order_pickup_code(uuid)
   TO authenticated;
 
 -- Retire the old vendor-entered 4-digit path; the vendor now shows the
