@@ -2039,6 +2039,10 @@ let vendorPayoutDetails = { bank_name:"", account_number:"" };
 const VENDOR_PROFILE_COLUMNS = "id,owner_id,store_name,address,lat,lng,is_open,accepting_orders,created_at,phone,open_time,close_time,latitude,longitude,landmark,service_region,store_logo_url";
 let menuItems = [];
 let orders = [];
+let ordersVendorId = null;
+let ordersHasMore = true;
+let ordersLoadingMore = false;
+const ORDERS_PAGE_SIZE = 100;
 let realtimeChannel = null;
 let recentlyAlertedOrderIds = new Set();
 
@@ -2149,7 +2153,8 @@ function statusLabel(status){
 
   const labels = {
     new:"New",
-    preparing:"Accepted",
+    vendor_accepted:"Accepted",
+    preparing:"Preparing",
     ready_for_pickup:"Ready for pickup",
     rider_accepted:"Rider accepted",
     arrived_pickup:"Rider arrived",
@@ -2171,7 +2176,7 @@ function statusClass(status){
     return "status-new";
   }
 
-  if(status === "preparing"){
+  if(status === "vendor_accepted" || status === "preparing"){
     return "status-accepted";
   }
 
@@ -2287,8 +2292,9 @@ async function registerVendor(){
     return;
   }
 
+  // Keep pending registration details isolated by email on shared devices.
   localStorage.setItem(
-    "quickeats_vendor_profile",
+    "zenzora_vendor_profile:" + email.toLowerCase(),
     JSON.stringify({
       store_name:storeName,
       address,
@@ -2544,20 +2550,16 @@ async function loadVendor(){
     if(!vendor){
 
       let savedProfile = {};
+      const profileStorageKey = currentUser.email
+        ? "zenzora_vendor_profile:" + currentUser.email.toLowerCase()
+        : null;
 
       try{
-
-        savedProfile =
-          JSON.parse(
-            localStorage.getItem(
-              "quickeats_vendor_profile"
-            ) || "{}"
-          );
-
+        savedProfile = profileStorageKey
+          ? JSON.parse(localStorage.getItem(profileStorageKey) || "{}")
+          : {};
       }catch(e){
-
         savedProfile = {};
-
       }
 
       const metadata =
@@ -2634,6 +2636,13 @@ async function loadVendor(){
 
       return;
     }
+
+    // Remove registration data only after the authenticated vendor profile is loaded.
+    if(currentUser.email){
+      localStorage.removeItem("zenzora_vendor_profile:" + currentUser.email.toLowerCase());
+    }
+    // Clear the legacy shared key; it was not safe to reuse across accounts.
+    localStorage.removeItem("quickeats_vendor_profile");
 
 
     const welcome =
@@ -3062,11 +3071,23 @@ async function deleteMenuItem(itemId){
    ORDERS
 ========================================================= */
 
-async function loadOrders(){
+async function loadOrders({append=false}={}){
 
-  if(!vendor){
+  if(!vendor || ordersLoadingMore || (append && !ordersHasMore)){
     return;
   }
+
+  if(ordersVendorId !== vendor.id){
+    orders = [];
+    ordersHasMore = true;
+    ordersVendorId = vendor.id;
+  }
+
+  ordersLoadingMore = true;
+  const start = append ? orders.length : 0;
+  const targetCount = append
+    ? start + ORDERS_PAGE_SIZE
+    : Math.max(orders.length,ORDERS_PAGE_SIZE);
 
   try{
 
@@ -3078,13 +3099,18 @@ async function loadOrders(){
         .from("orders")
         .select("*")
         .eq("vendor_id",vendor.id)
-        .order("created_at",{ascending:false});
+        .order("created_at",{ascending:false})
+        .range(start,targetCount-1);
 
     if(error){
       throw error;
     }
 
-    orders = data || [];
+    const page = data || [];
+    orders = append ? [...orders,...page] : page;
+    ordersHasMore = page.length === (targetCount-start);
+
+    renderOrders();
 
   }catch(error){
 
@@ -3095,8 +3121,15 @@ async function loadOrders(){
       "error"
     );
 
+  }finally{
+    ordersLoadingMore = false;
+    if(document.getElementById("ordersList"))renderOrders();
   }
 
+}
+
+function loadMoreOrders(){
+  return loadOrders({append:true});
 }
 
 
@@ -3116,7 +3149,7 @@ function orderActionHtml(order){
     actions += `
       <button
         class="btn btn-primary btn-small"
-        onclick="updateOrder('${order.id}','preparing')"
+        onclick="updateOrder('${order.id}','vendor_accepted')"
       >
         Accept
       </button>
@@ -3126,6 +3159,19 @@ function orderActionHtml(order){
         onclick="updateOrder('${order.id}','cancelled')"
       >
         Reject
+      </button>
+    `;
+
+  }
+
+  else if(status === "vendor_accepted"){
+
+    actions += `
+      <button
+        class="btn btn-primary btn-small"
+        onclick="updateOrder('${order.id}','preparing')"
+      >
+        Start Preparing
       </button>
     `;
 
@@ -3151,15 +3197,14 @@ function orderActionHtml(order){
     `;
 
   }
-  else if(["rider_accepted","arrived_pickup","accepted","arrived_at_vendor"].includes(status) && order.rider_id){
+  else if(["arrived_pickup","arrived_at_vendor"].includes(status) && order.rider_id){
 
     actions += `
       <div style="flex-basis:100%;margin-top:10px;padding:14px;border:2px solid #b7e6c8;background:#f0fbf4;border-radius:14px;">
-        <div style="font-size:13px;font-weight:900;color:#08783e;margin-bottom:5px;">🔐 VERIFY RIDER PICKUP CODE</div>
-        <div style="font-size:12px;line-height:1.5;color:#40564a;margin-bottom:10px;">Ask the rider to show the 6-digit vendor code from their Rider App, then enter it here before handing over the food.</div>
-        <input id="pickup-code-${order.id}" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Enter 6-digit code" style="width:100%;height:46px;border:1px solid #b6d8c2;border-radius:10px;padding:0 12px;font-size:20px;font-weight:900;letter-spacing:5px;margin-bottom:9px;">
-        <button class="btn btn-primary" style="width:100%;min-height:44px;" onclick="verifyRiderPickupCode('${order.id}')">Verify Code & Confirm Pickup</button>
-        <div style="font-size:10px;color:#64756b;margin-top:8px;">Do not hand over the order until the code is accepted.</div>
+        <div style="font-size:13px;font-weight:900;color:#08783e;margin-bottom:5px;">🔐 VENDOR HANDOVER CODE</div>
+        <div style="font-size:12px;line-height:1.5;color:#40564a;margin-bottom:10px;">Show this six-digit code to the rider. The rider must enter it in their Rider App before leaving with the order.</div>
+        <button class="btn btn-primary" style="width:100%;min-height:44px;" onclick="showVendorPickupCode('${order.id}')">Show 6-digit handover code</button>
+        <div id="pickup-code-${order.id}" style="margin-top:9px;"></div>
       </div>
     `;
 
@@ -3183,7 +3228,7 @@ function orderActionHtml(order){
 
 
 function autoReadyHint(order){
-  if(!order || !["new","preparing"].includes(order.status) || order.rider_id) return "";
+  if(!order || !["new","vendor_accepted"].includes(order.status) || order.rider_id) return "";
   const createdAt = new Date(order.created_at || 0).getTime();
   if(!Number.isFinite(createdAt) || createdAt <= 0) return "";
   const remaining = 30 * 60 * 1000 - (Date.now() - createdAt);
@@ -3339,44 +3384,38 @@ function renderOrders(){
   }
 
   container.innerHTML =
-    orders.map(orderCard).join("");
+    orders.map(orderCard).join("") +
+    (ordersHasMore ? `
+      <div style="display:flex;justify-content:center;padding:16px;">
+        <button class="btn btn-secondary" onclick="loadMoreOrders()" ${ordersLoadingMore?"disabled":""}>
+          ${ordersLoadingMore?"Loading older orders…":"Load older orders"}
+        </button>
+      </div>
+    ` : "");
 
 }
 
 
-async function verifyRiderPickupCode(orderId){
-  const input = document.getElementById("pickup-code-" + orderId);
-  const code = String(input?.value || "").trim();
-  if(!/^[0-9]{6}$/.test(code)){
-    toast("Enter the 6-digit code shown in the rider's app.", "error");
-    input?.focus();
-    return;
-  }
-
-  const button = input?.parentElement?.querySelector("button");
-  if(button){ button.disabled = true; button.textContent = "Verifying…"; }
-
+async function showVendorPickupCode(orderId){
+  const host=document.getElementById("pickup-code-"+orderId);
+  if(!host)return;
+  host.innerHTML='<div style="font-size:12px;color:#64756b;">Generating secure handover code…</div>';
   try{
-    const { data, error } = await supabaseClient.rpc("vendor_verify_rider_pickup_code", {
-      p_order_id: orderId,
-      p_code: code
-    });
-    if(error) throw error;
-    if(!data?.success) throw new Error(data?.message || "Code verification failed.");
-
-    toast("Pickup code verified. Rider may deliver the order.", "success");
-    await loadOrders();
-    renderOrders();
-    updateDashboard();
-    renderEarnings();
+    const {data,error}=await supabaseClient.rpc("vendor_get_order_pickup_code",{p_order_id:orderId});
+    if(error)throw error;
+    const code=String(data||"").trim();
+    if(!/^[0-9]{6}$/.test(code))throw new Error("The handover code is unavailable. Refresh the order and try again.");
+    host.innerHTML='<div style="padding:12px;border-radius:12px;background:#fff;border:1px dashed #16a34a;text-align:center;">'+
+      '<div style="font-size:11px;font-weight:800;color:#64756b;">SHARE THIS CODE WITH THE RIDER</div>'+
+      '<div style="font-size:30px;font-weight:950;letter-spacing:8px;color:#08783e;margin:6px 0;">'+escapeHtml(code)+'</div>'+
+      '<div style="font-size:10px;color:#64756b;">The rider enters this code in their app. Never share it before the rider is at your store.</div>'+
+      '</div>';
   }catch(error){
-    console.error(error);
-    toast(error.message || "Could not verify pickup code.", "error");
-  }finally{
-    if(button){ button.disabled = false; button.textContent = "Verify Code & Confirm Pickup"; }
+    host.innerHTML='';
+    console.error("Pickup handover code failed:",error);
+    toast(error.message||"Could not generate the handover code.","error");
   }
 }
-
 
 
 async function loadOrderRefundHistory(orderId){
@@ -3517,9 +3556,11 @@ async function updateOrder(orderId,status){
 
 
     toast(
-      status === "preparing"
+      status === "vendor_accepted"
         ? "Order accepted."
-        : status === "ready_for_pickup"
+        : status === "preparing"
+          ? "Preparation started."
+          : status === "ready_for_pickup"
           ? "Order marked ready for pickup."
           : status === "cancelled"
             ? "Order cancelled."
@@ -4461,6 +4502,7 @@ function updateDashboard(){
 
   const pendingStatuses = [
     "new",
+    "vendor_accepted",
     "preparing",
     "ready_for_pickup",
     "rider_accepted",
@@ -5232,69 +5274,126 @@ function playVendorNewOrderAlert(){
 
 function subscribeRealtime(){
 
-  if(!vendor){
+  if(!vendor?.id){
     return;
   }
 
+  const subscribedVendorId = vendor.id;
 
   if(realtimeChannel){
-
-    supabaseClient.removeChannel(
-      realtimeChannel
-    );
-
+    supabaseClient.removeChannel(realtimeChannel);
     realtimeChannel = null;
-
   }
 
+  if(subscribeRealtime.retryTimer){
+    clearTimeout(subscribeRealtime.retryTimer);
+    subscribeRealtime.retryTimer = null;
+  }
 
-  realtimeChannel =
-    supabaseClient
-      .channel(
-        "vendor-orders-" + vendor.id
-      )
-      .on(
-        "postgres_changes",
-        {
-          event:"*",
-          schema:"public",
-          table:"orders",
-          filter:
-            `vendor_id=eq.${vendor.id}`
-        },
-        async payload=>{
+  const channel = supabaseClient
+    .channel("vendor-orders-" + subscribedVendorId)
+    .on(
+      "postgres_changes",
+      {
+        event:"*",
+        schema:"public",
+        table:"orders",
+        filter:`vendor_id=eq.${subscribedVendorId}`
+      },
+      async payload=>{
+        if(!vendor || vendor.id !== subscribedVendorId) return;
 
-          console.log(
-            "Vendor order realtime update:",
-            payload
-          );
-
-          // Only a genuinely new INSERT should alert the vendor.
-          // UPDATE events refresh the interface silently; they are not new orders.
-          if(payload?.eventType === "INSERT" && payload?.new?.id){
-            const orderId = String(payload.new.id);
-            if(!recentlyAlertedOrderIds.has(orderId)){
-              recentlyAlertedOrderIds.add(orderId);
-              if(recentlyAlertedOrderIds.size > 200){
-                recentlyAlertedOrderIds.delete(recentlyAlertedOrderIds.values().next().value);
-              }
-              playVendorNewOrderAlert();
-              toast("🔔 NEW ORDER RECEIVED! Check your orders now.", "success");
+        // Only a genuinely new INSERT should alert the vendor.
+        if(payload?.eventType === "INSERT" && payload?.new?.id){
+          const orderId = String(payload.new.id);
+          if(!recentlyAlertedOrderIds.has(orderId)){
+            recentlyAlertedOrderIds.add(orderId);
+            if(recentlyAlertedOrderIds.size > 200){
+              recentlyAlertedOrderIds.delete(recentlyAlertedOrderIds.values().next().value);
             }
+            playVendorNewOrderAlert();
+            toast("🔔 NEW ORDER RECEIVED! Check your orders now.", "success");
           }
-
-          await loadOrders();
-
-          renderOrders();
-          updateDashboard();
-          renderEarnings();
-
         }
-      )
-      .subscribe();
 
+        await loadOrders();
+        renderOrders();
+        updateDashboard();
+        renderEarnings();
+      }
+    )
+    .subscribe(status=>{
+      // Ignore late status events from a channel belonging to a previous account.
+      if(realtimeChannel !== channel) return;
+
+      if(status === "SUBSCRIBED"){
+        subscribeRealtime.retryAttempt = 0;
+        if(subscribeRealtime.retryTimer){
+          clearTimeout(subscribeRealtime.retryTimer);
+          subscribeRealtime.retryTimer = null;
+        }
+        return;
+      }
+
+      if(["CHANNEL_ERROR","TIMED_OUT","CLOSED"].includes(status)){
+        if(subscribeRealtime.retryTimer) clearTimeout(subscribeRealtime.retryTimer);
+        const attempt = subscribeRealtime.retryAttempt || 0;
+        const delay = Math.min(30000, 1000 * Math.pow(2, Math.min(attempt, 5)));
+        subscribeRealtime.retryAttempt = attempt + 1;
+
+        subscribeRealtime.retryTimer = setTimeout(()=>{
+          subscribeRealtime.retryTimer = null;
+          if(!vendor || vendor.id !== subscribedVendorId || realtimeChannel !== channel) return;
+          supabaseClient.removeChannel(channel);
+          realtimeChannel = null;
+          subscribeRealtime();
+        }, delay);
+      }
+    });
+
+  realtimeChannel = channel;
+
+  // Realtime can miss events while a phone sleeps or changes networks.
+  // A lightweight refresh reconciles the vendor's current order list.
+  if(!subscribeRealtime.pollTimer){
+    subscribeRealtime.pollTimer = setInterval(async ()=>{
+      if(!vendor?.id || document.hidden || !navigator.onLine) return;
+      try{
+        await loadOrders();
+        renderOrders();
+        updateDashboard();
+        renderEarnings();
+        if(!realtimeChannel) subscribeRealtime();
+      }catch(error){
+        console.warn("Vendor order reconciliation failed:", error);
+      }
+    }, 45000);
+  }
+
+  if(!subscribeRealtime.networkHandlersInstalled){
+    window.addEventListener("online", ()=>{
+      if(!vendor?.id) return;
+      loadOrders().then(()=>{
+        renderOrders();
+        updateDashboard();
+        renderEarnings();
+        subscribeRealtime();
+      }).catch(error=>console.warn("Vendor order reconnect refresh failed:", error));
+    });
+
+    document.addEventListener("visibilitychange", ()=>{
+      if(document.hidden || !vendor?.id || !navigator.onLine) return;
+      loadOrders().then(()=>{
+        renderOrders();
+        updateDashboard();
+        renderEarnings();
+        if(!realtimeChannel) subscribeRealtime();
+      }).catch(error=>console.warn("Vendor foreground refresh failed:", error));
+    });
+
+    subscribeRealtime.networkHandlersInstalled = true;
+  }
 }
-
 
 /* =========================================================
    LOGOUT
@@ -5424,14 +5523,7 @@ supabaseClient.auth.onAuthStateChange(
    START
 ========================================================= */
 
-/* Refresh vendor orders every minute; the database independently enforces the 30-minute auto-ready rule. */
-setInterval(async () => {
-  if (!vendor || document.hidden) return;
-  await loadOrders();
-  renderOrders();
-  updateDashboard();
-  renderEarnings();
-}, 60000);
+/* subscribeRealtime() owns the reconnect and 45-second reconciliation loop. */
 
 
 checkSession();

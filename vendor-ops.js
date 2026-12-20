@@ -100,7 +100,7 @@
   }
 
   function addPrepTimeControls(order, existingHtml) {
-    if (!order || !["new", "preparing"].includes(String(order.status || "new"))) {
+    if (!order || !["new", "vendor_accepted", "preparing"].includes(String(order.status || "new"))) {
       return existingHtml;
     }
     const current = Number(order.est_prep_mins || 20);
@@ -349,9 +349,14 @@
     const action={
       action_id:makeActionId(),
       action_type:actionType,
+      user_id:currentUser?.id || null,
+      vendor_id:vendor?.id || null,
       payload,
       created_at:Date.now()
     };
+    if(!action.user_id || !action.vendor_id){
+      throw new Error("Your vendor session is not ready. Sign in again before making changes.");
+    }
     try{
       if(!navigator.onLine) throw new TypeError("Offline");
       const result=await sendAction(action);
@@ -370,12 +375,22 @@
     let queue;
     try{ queue=await allQueued(); }catch(error){ console.warn("Offline queue unavailable",error); return; }
     for(const action of queue){
+      // Never replay an offline action under a different vendor account.
+      // Legacy queue entries without an owner cannot be safely attributed.
+      if(!action.user_id || !action.vendor_id){
+        await removeQueued(action.action_id);
+        notify("An older offline action could not be matched safely to your vendor account. Please verify that change in your dashboard.","error");
+        continue;
+      }
+      if(action.user_id !== currentUser?.id || action.vendor_id !== vendor?.id){
+        continue;
+      }
       try{
         await sendAction(action);
         await removeQueued(action.action_id);
       }catch(error){
         if(isNetworkError(error)) break;
-        // Keep the action in the queue. Later actions must not overtake it.
+        // Keep the action in the queue. Later actions for this account must not overtake it.
         console.warn("Queued vendor action needs attention:",error);
         notify("A saved action needs attention: " + (error.message || "Please reconnect and try again."),"error");
         break;
@@ -391,15 +406,14 @@
 
   async function updateOrderOfflineFirst(orderId,status){
     try{
-      const normalizedStatus = status === "vendor_accepted" ? "preparing" :
-        status === "ready_for_pickup" ? "ready_for_pickup" : status;
+      const normalizedStatus = status;
       const response=await queueOrSend("order_status",{order_id:orderId,status:normalizedStatus});
       const item=Array.isArray(orders)?orders.find(order=>order.id===orderId):null;
       if(item) item.status=normalizedStatus;
       if(typeof renderOrders==="function") renderOrders();
       if(typeof updateDashboard==="function") updateDashboard();
       notify(response.queued?"Saved on this phone. It will send when internet returns.":(
-        normalizedStatus==="preparing"?"Order accepted.":normalizedStatus==="cancelled"?"Order cancelled.":normalizedStatus==="ready_for_pickup"?"Order marked ready for rider.":"Order updated."
+        normalizedStatus==="vendor_accepted"?"Order accepted. Start preparing when ready.":normalizedStatus==="preparing"?"Preparation started.":normalizedStatus==="cancelled"?"Order cancelled.":normalizedStatus==="ready_for_pickup"?"Order marked ready for rider.":"Order updated."
       ),"success");
     }catch(error){
       notify(error.message||"Could not update this order.","error");

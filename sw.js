@@ -1,4 +1,4 @@
-const CACHE_NAME = "zenzora-vendor-shell-v4";
+const CACHE_NAME = "zenzora-vendor-shell-v5";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./vendor-ops.js"];
 const SUPABASE_CDN = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
 
@@ -51,7 +51,7 @@ self.addEventListener("fetch", event => {
           event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(request, copy)));
         }
         return response;
-      }).catch(() => caches.match("./index.html"))
+      }).catch(() => caches.match(request).then(cached => cached || caches.match("./index.html")))
     );
     return;
   }
