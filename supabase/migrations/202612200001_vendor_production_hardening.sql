@@ -84,4 +84,19 @@ REVOKE ALL ON FUNCTION public.vendor_replace_menu_item_options(uuid, jsonb)
 GRANT EXECUTE ON FUNCTION public.vendor_replace_menu_item_options(uuid, jsonb)
   TO authenticated;
 
+-- Pin SECURITY DEFINER vendor RPCs to an empty search_path. Their table and
+-- auth references are schema-qualified in their existing definitions.
+ALTER FUNCTION public.vendor_accept_order(uuid) SET search_path = '';
+ALTER FUNCTION public.vendor_analytics_summary(text) SET search_path = '';
+ALTER FUNCTION public.vendor_apply_offline_action(uuid, text, jsonb) SET search_path = '';
+ALTER FUNCTION public.vendor_decide_order(uuid, text) SET search_path = '';
+ALTER FUNCTION public.vendor_get_bank_details() SET search_path = '';
+ALTER FUNCTION public.vendor_request_withdrawal(numeric, text, text, text) SET search_path = '';
+ALTER FUNCTION public.vendor_save_bank_details(text, text) SET search_path = '';
+ALTER FUNCTION public.vendor_set_accepting_orders(boolean) SET search_path = '';
+ALTER FUNCTION public.vendor_set_order_prep_time(uuid, integer) SET search_path = '';
+ALTER FUNCTION public.vendor_update_order_status(uuid, text) SET search_path = '';
+ALTER FUNCTION public.vendor_update_order_status(uuid, text, text) SET search_path = '';
+ALTER FUNCTION public.vendor_verify_rider_pickup_code(uuid, text) SET search_path = '';
+
 COMMIT;
