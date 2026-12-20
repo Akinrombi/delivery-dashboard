@@ -137,7 +137,7 @@ BEGIN
   IF NEW.status::text = 'delivered'
      AND OLD.status::text IS DISTINCT FROM 'delivered'
      AND NEW.customer_payment_method = 'pay_on_delivery'
-     AND NEW.payment_status::text <> 'paid'
+     AND NEW.payment_status::text IS DISTINCT FROM 'paid'
      AND current_setting('zenzora.cash_collection_verified', true) IS DISTINCT FROM 'on' THEN
     RAISE EXCEPTION 'Cash collection must be confirmed in the rider app before completing this COD order.';
   END IF;
@@ -193,14 +193,14 @@ BEGIN
     RETURN jsonb_build_object('success',false,'message','Incorrect delivery PIN.');
   END IF;
 
-  v_is_cod := v_order.customer_payment_method = 'pay_on_delivery'
-    AND v_order.payment_status::text <> 'paid';
+  v_is_cod := coalesce(v_order.customer_payment_method = 'pay_on_delivery',false)
+    AND v_order.payment_status::text IS DISTINCT FROM 'paid';
 
   IF v_is_cod AND p_cash_collected IS DISTINCT FROM true THEN
     RETURN jsonb_build_object('success',false,'message','Confirm that you collected the cash from the customer before completing this order.');
   END IF;
 
-  IF NOT v_is_cod AND v_order.payment_status::text <> 'paid' THEN
+  IF NOT v_is_cod AND v_order.payment_status::text IS DISTINCT FROM 'paid' THEN
     RETURN jsonb_build_object('success',false,'message','Payment has not been confirmed. Contact Zenzora support before completing delivery.');
   END IF;
 
