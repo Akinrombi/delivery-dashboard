@@ -3168,7 +3168,7 @@ function orderActionHtml(order){
     `;
 
   }
-  else if(["rider_accepted","arrived_pickup","accepted","arrived_at_vendor"].includes(status) && order.rider_id){
+  else if(["arrived_pickup","arrived_at_vendor"].includes(status) && order.rider_id){
 
     actions += `
       <div style="flex-basis:100%;margin-top:10px;padding:14px;border:2px solid #b7e6c8;background:#f0fbf4;border-radius:14px;">
