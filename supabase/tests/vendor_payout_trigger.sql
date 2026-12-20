@@ -1,6 +1,6 @@
 BEGIN;
 
-SELECT plan(2);
+SELECT plan(4);
 
 SELECT ok(
   EXISTS (
@@ -19,12 +19,25 @@ SELECT ok(
 SELECT ok(
   EXISTS (
     SELECT 1
-    FROM pg_proc p
-    JOIN pg_namespace n ON n.oid = p.pronamespace
+    FROM pg_trigger t
+    JOIN pg_class c ON c.oid = t.tgrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public'
-      AND p.proname = 'credit_vendor_order_payout'
+      AND c.relname = 'orders'
+      AND t.tgname = 'trg_guard_cod_delivery_cash_confirmation'
+      AND NOT t.tgisinternal
   ),
-  'vendor payout trigger function exists'
+  'COD delivery requires the rider cash-collection confirmation path'
+);
+
+SELECT ok(
+  has_function_privilege('authenticated','public.rider_complete_delivery_with_payment(uuid,text,boolean)','EXECUTE'),
+  'authenticated riders can call the delivery confirmation RPC'
+);
+
+SELECT ok(
+  NOT has_function_privilege('anon','public.rider_complete_delivery_with_payment(uuid,text,boolean)','EXECUTE'),
+  'anonymous users cannot call the delivery confirmation RPC'
 );
 
 SELECT * FROM finish();
