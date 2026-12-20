@@ -3,7 +3,10 @@ BEGIN;
 -- Vendor order history is immutable from browser/mobile client roles.
 -- Vendors must use the audited cancellation workflow instead of DELETE.
 DROP POLICY IF EXISTS "Vendors delete new or cancelled orders" ON public.orders;
-REVOKE DELETE, TRUNCATE ON TABLE public.orders FROM PUBLIC, anon, authenticated;
+DROP POLICY IF EXISTS "Vendors insert own orders" ON public.orders;
+-- All legitimate customer and WhatsApp order creation already goes through
+-- trusted Edge Functions / service-role RPCs, not direct browser inserts.
+REVOKE INSERT, DELETE, TRUNCATE ON TABLE public.orders FROM PUBLIC, anon, authenticated;
 
 -- Match the main vendor order-list filter and sort.
 CREATE INDEX IF NOT EXISTS orders_vendor_created_at_idx
