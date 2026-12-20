@@ -21,6 +21,10 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Unsafe vendor order insert/delete policies remain.';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid='public.is_admin()'::regprocedure AND proconfig @> ARRAY['search_path=""'])
+     OR NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid='public.quickeats_is_admin()'::regprocedure AND proconfig @> ARRAY['search_path=""']) THEN
+    RAISE EXCEPTION 'Admin policy helpers must use an empty search path.';
+  END IF;
 END;
 $test$;
 
