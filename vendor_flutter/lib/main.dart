@@ -181,8 +181,8 @@ class VendorState extends ChangeNotifier {
   Future<void> saveFood({String? id,required String name,required String category,required String desc,required double price,XFile? photo}) async {
     String? image;
     if(photo!=null) { final path=vendorId+'/food-'+DateTime.now().millisecondsSinceEpoch.toString()+'.jpg'; await db.storage.from('vendor-menu-images').uploadBinary(path,await photo.readAsBytes(),fileOptions:const FileOptions(contentType:'image/jpeg',upsert:true)); image=db.storage.from('vendor-menu-images').getPublicUrl(path); }
-    final data={'name':name,'category':category,'description':desc,'price':price,'in_stock':true,'product_type':'food','department':'food',if(image!=null)'image_url':image};
-    if(id==null) { await db.from('menu_items').insert({...data,'vendor_id':vendorId}); } else { await db.from('menu_items').update(data).eq('id',id).eq('vendor_id',vendorId); }
+    final data={'name':name,'category':category,'description':desc,'price':price,'product_type':'food','department':'food',if(image!=null)'image_url':image};
+    if(id==null) { await db.from('menu_items').insert({...data,'in_stock':true,'vendor_id':vendorId}); } else { await db.from('menu_items').update(data).eq('id',id).eq('vendor_id',vendorId); }
     await loadMenu(); notifyListeners();
   }
   Future<void> deleteFood(String id) async { await db.from('menu_items').delete().eq('id',id).eq('vendor_id',vendorId); await loadMenu(); notifyListeners(); }
@@ -243,7 +243,7 @@ class HomePage extends StatelessWidget{
   final s=c.watch<VendorState>();final v=s.store!;final now=DateTime.now();
   final today=s.orders.where((o){final d=DateTime.tryParse(o['created_at']?.toString()??'');return d!=null&&d.year==now.year&&d.month==now.month&&d.day==now.day;}).toList();
   final sales=today.where((o)=>o['status']!='cancelled').fold<double>(0,(a,o)=>a+(double.tryParse((o['vendor_net']??o['total']??0).toString())??0));
-  final pending=s.orders.where((o)=>o['status']=='new').length;
+  final pending=today.where((o)=>o['status']=='new').length;
   final recent=List<Map<String,dynamic>>.from(s.orders)..sort((a,b)=>(DateTime.tryParse(b['created_at']?.toString()??'')??DateTime(2000)).compareTo(DateTime.tryParse(a['created_at']?.toString()??'')??DateTime(2000)));
   final hour=now.hour;final greeting=hour<12?'Good morning':hour<17?'Good afternoon':'Good evening';
   return RefreshIndicator(onRefresh:s.load,child:ListView(padding:const EdgeInsets.fromLTRB(17,18,17,28),children:[
