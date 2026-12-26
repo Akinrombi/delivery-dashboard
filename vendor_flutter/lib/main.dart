@@ -360,6 +360,47 @@ Future<void> showMissingItems(BuildContext context,Map<String,dynamic> order) as
   ]);
  }));
 }
+
+Future<void> showOrderDetails(BuildContext context,Map<String,dynamic> order) async {
+ final items=order['items'] is List?(order['items'] as List):const [];
+ final phone=(order['customer_phone']??order['phone']??'').toString().trim();
+ final total=double.tryParse((order['total']??0).toString())??0;
+ final delivery=double.tryParse((order['delivery_fee']??0).toString())??0;
+ await showModalBottomSheet<void>(context:context,isScrollControlled:true,backgroundColor:Colors.transparent,builder:(sheetContext)=>SafeArea(child:Container(
+  constraints:BoxConstraints(maxHeight:MediaQuery.of(sheetContext).size.height*.88),
+  decoration:const BoxDecoration(color:Colors.white,borderRadius:BorderRadius.vertical(top:Radius.circular(24))),
+  child:ListView(padding:const EdgeInsets.fromLTRB(20,12,20,28),children:[
+   Center(child:Container(width:42,height:4,decoration:BoxDecoration(color:const Color(0xFFDCE5DF),borderRadius:BorderRadius.circular(4)))),
+   const SizedBox(height:18),
+   Text('Order #${(order['order_number']??order['id']??'').toString()}',style:const TextStyle(fontSize:18,fontWeight:FontWeight.w900)),
+   const SizedBox(height:6),
+   Text('Status: ${(order['status']??'').toString().replaceAll('_',' ').toUpperCase()}',style:const TextStyle(color:darkGreen,fontWeight:FontWeight.w700)),
+   const Divider(height:24),
+   const Text('CUSTOMER',style:TextStyle(fontSize:11,color:Colors.black54,fontWeight:FontWeight.w800)),
+   const SizedBox(height:8),
+   Text((order['customer_name']??'Customer').toString(),style:const TextStyle(fontWeight:FontWeight.w700)),
+   if(phone.isNotEmpty)ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.phone,color:green),title:Text(phone),trailing:IconButton(icon:const Icon(Icons.call,color:green),onPressed:()=>launchUrl(Uri(scheme:'tel',path:phone)))),
+   const SizedBox(height:8),
+   const Text('DELIVERY',style:TextStyle(fontSize:11,color:Colors.black54,fontWeight:FontWeight.w800)),
+   const SizedBox(height:6),
+   Text((order['delivery_address']??'Address not provided').toString()),
+   if((order['notes']??'').toString().trim().isNotEmpty)Padding(padding:const EdgeInsets.only(top:8),child:Text('Customer note: ${order['notes']}')),
+   const Divider(height:24),
+   const Text('ORDER ITEMS',style:TextStyle(fontSize:11,color:Colors.black54,fontWeight:FontWeight.w800)),
+   const SizedBox(height:8),
+   ...items.map((raw){final item=raw is Map?raw:{};final qty=(item['quantity']??item['qty']??1).toString();final label=(item['name']??item['item_name']??item['title']??'Item').toString();final price=double.tryParse((item['line_total']??item['total']??item['price']??0).toString())??0;return ListTile(contentPadding:EdgeInsets.zero,title:Text('$qty × $label'),trailing:Text(naira.format(price),style:const TextStyle(fontWeight:FontWeight.w700)));}),
+   const Divider(height:18),
+   _detailRow('Delivery fee',naira.format(delivery)),
+   _detailRow('Order total',naira.format(total),strong:true),
+   _detailRow('Payment', '${(order['payment_status']??'Not available').toString()}'),
+   _detailRow('Payment method','${(order['customer_payment_method']??order['payment_method']??'Not available').toString()}'),
+   const SizedBox(height:12),
+   FilledButton(onPressed:()=>Navigator.pop(sheetContext),style:FilledButton.styleFrom(backgroundColor:green),child:const Text('Close details'))
+  ])
+ )));
+}
+Widget _detailRow(String label,String value,{bool strong=false})=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[Expanded(child:Text(label,style:TextStyle(color:strong?Colors.black:Colors.black54,fontWeight:strong?FontWeight.w800:FontWeight.w500))),Text(value,style:TextStyle(color:strong?green:Colors.black87,fontWeight:strong?FontWeight.w900:FontWeight.w600))]));
+
 class OrderCard extends StatefulWidget {
  const OrderCard({super.key,required this.order,this.compact=false});
  final Map<String,dynamic> order;final bool compact;
@@ -407,7 +448,7 @@ class _OrderCardState extends State<OrderCard>{
    if(status=='new')Padding(padding:const EdgeInsets.only(top:10),child:Row(children:[Expanded(child:OutlinedButton(onPressed:busy||state.busyOrderIds.contains(order['id'].toString())?null:()=>action(()=>state.reject(order['id'].toString()),'Order rejected'),child:const Text('Reject'))),const SizedBox(width:8),Expanded(child:FilledButton(style:FilledButton.styleFrom(backgroundColor:green),onPressed:busy||state.busyOrderIds.contains(order['id'].toString())?null:()=>action(()=>state.accept(order['id'].toString()),'Order accepted'),child:busy?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Text('Accept')))]))
    else if(status=='preparing')Padding(padding:const EdgeInsets.only(top:10),child:SizedBox(width:double.infinity,child:FilledButton(style:FilledButton.styleFrom(backgroundColor:green),onPressed:busy||state.busyOrderIds.contains(order['id'].toString())?null:()=>action(()=>state.ready(order['id'].toString()),'Order marked ready'),child:const Text('Mark Ready for Pickup')))),
    if(ready)Padding(padding:const EdgeInsets.only(top:9),child:SizedBox(width:double.infinity,child:FilledButton.icon(style:FilledButton.styleFrom(backgroundColor:const Color(0xFFE8F7F0),foregroundColor:darkGreen),onPressed:pickupCode,icon:const Icon(Icons.qr_code_2),label:const Text('Show Pickup Code')))),
-   if(canChange)Align(alignment:Alignment.centerLeft,child:TextButton.icon(onPressed:()=>showMissingItems(context,order),style:TextButton.styleFrom(foregroundColor:const Color(0xFFD94841),padding:const EdgeInsets.symmetric(horizontal:2)),icon:const Icon(Icons.report_gmailerrorred_outlined,size:16),label:const Text('Item Missing / Replace',style:TextStyle(fontSize:11,fontWeight:FontWeight.w700))))
+   TextButton.icon(onPressed:()=>showOrderDetails(context,order),style:TextButton.styleFrom(foregroundColor:darkGreen,padding:const EdgeInsets.symmetric(horizontal:2)),icon:const Icon(Icons.receipt_long_outlined,size:16),label:const Text('View order details',style:TextStyle(fontSize:11,fontWeight:FontWeight.w700))),if(canChange)Align(alignment:Alignment.centerLeft,child:TextButton.icon(onPressed:()=>showMissingItems(context,order),style:TextButton.styleFrom(foregroundColor:const Color(0xFFD94841),padding:const EdgeInsets.symmetric(horizontal:2)),icon:const Icon(Icons.report_gmailerrorred_outlined,size:16),label:const Text('Item Missing / Replace',style:TextStyle(fontSize:11,fontWeight:FontWeight.w700))))
   ]));
  }
 }
@@ -455,7 +496,7 @@ class FoodTile extends StatelessWidget{
 }
 
 class FoodEditor extends StatefulWidget{const FoodEditor({super.key,this.item});final Map<String,dynamic>? item;@override State<FoodEditor> createState()=>_FoodEditorState();}
-class _FoodEditorState extends State<FoodEditor>{final name=TextEditingController(),desc=TextEditingController(),price=TextEditingController();String category='Main Dishes';XFile? photo;bool busy=false;@override void initState(){super.initState();final x=widget.item;if(x!=null){name.text=x['name']?.toString()??'';desc.text=x['description']?.toString()??'';price.text=x['price']?.toString()??'';category=x['category']?.toString()??category;}}@override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:Text(widget.item==null?'Add food':'Edit food'),backgroundColor:bg),body:ListView(padding:const EdgeInsets.all(18),children:[OutlinedButton.icon(onPressed:()async{final p=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:82);if(p!=null)setState(()=>photo=p);},icon:const Icon(Icons.photo),label:Text(photo==null?'Choose food photo':'Photo selected')),const SizedBox(height:12),TextField(controller:name,decoration:const InputDecoration(labelText:'Food name')),const SizedBox(height:12),TextField(controller:desc,decoration:const InputDecoration(labelText:'Description'),maxLines:3),const SizedBox(height:12),TextField(controller:price,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Price (₦)')),const SizedBox(height:12),DropdownButtonFormField(value:category,decoration:const InputDecoration(labelText:'Category'),items:['Main Dishes','Beans','Protein','Swallow','Soup','Soft Drink','Groceries'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(v)=>setState(()=>category=v??'Main Dishes')),const SizedBox(height:20),FilledButton(style:FilledButton.styleFrom(backgroundColor:green),onPressed:busy?null:()async{final p=double.tryParse(price.text);if(name.text.trim().isEmpty||p==null||p<=0){ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Enter a food name and valid price.')));return;}setState(()=>busy=true);try{await c.read<VendorState>().saveFood(id:widget.item?['id']?.toString(),name:name.text,category:category,desc:desc.text,price:p,photo:photo);if(c.mounted)Navigator.pop(c);}catch(e){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}if(mounted)setState(()=>busy=false);},child:Text(busy?'Saving...':'Save food'))]));}
+class _FoodEditorState extends State<FoodEditor>{final name=TextEditingController(),desc=TextEditingController(),price=TextEditingController();String category='Main Dishes';XFile? photo;bool busy=false;List<String> get categories {final values=<String>['Main Dishes','Beans','Protein','Swallow','Soup','Soft Drink','Groceries'];final current=category.trim();if(current.isNotEmpty&&!values.contains(current))values.add(current);return values.toSet().toList();}@override void initState(){super.initState();final x=widget.item;if(x!=null){name.text=x['name']?.toString()??'';desc.text=x['description']?.toString()??'';price.text=x['price']?.toString()??'';category=x['category']?.toString()??category;}}@override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:Text(widget.item==null?'Add food':'Edit food'),backgroundColor:bg),body:ListView(padding:const EdgeInsets.all(18),children:[OutlinedButton.icon(onPressed:()async{final p=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:82);if(p!=null)setState(()=>photo=p);},icon:const Icon(Icons.photo),label:Text(photo==null?'Choose food photo':'Photo selected')),const SizedBox(height:12),TextField(controller:name,decoration:const InputDecoration(labelText:'Food name')),const SizedBox(height:12),TextField(controller:desc,decoration:const InputDecoration(labelText:'Description'),maxLines:3),const SizedBox(height:12),TextField(controller:price,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Price (₦)')),const SizedBox(height:12),DropdownButtonFormField(value:category,decoration:const InputDecoration(labelText:'Category'),items:categories.map((x)=>DropdownMenuItem<String>(value:x,child:Text(x))).toList(),onChanged:(v)=>setState(()=>category=v??'Main Dishes')),const SizedBox(height:20),FilledButton(style:FilledButton.styleFrom(backgroundColor:green),onPressed:busy?null:()async{final p=double.tryParse(price.text);if(name.text.trim().isEmpty||p==null||p<=0){ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Enter a food name and valid price.')));return;}setState(()=>busy=true);try{await c.read<VendorState>().saveFood(id:widget.item?['id']?.toString(),name:name.text,category:category,desc:desc.text,price:p,photo:photo);if(c.mounted)Navigator.pop(c);}catch(e){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}if(mounted)setState(()=>busy=false);},child:Text(busy?'Saving...':'Save food'))]));}
 
 class ProfilePage extends StatefulWidget{
  const ProfilePage({super.key});
