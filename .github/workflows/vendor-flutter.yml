@@ -5,6 +5,11 @@ on:
     paths:
       - "vendor_flutter/**"
       - ".github/workflows/vendor-flutter.yml"
+  pull_request:
+    branches: [flutter-vendor]
+    paths:
+      - "vendor_flutter/**"
+      - ".github/workflows/vendor-flutter.yml"
   workflow_dispatch:
 permissions:
   contents: read
