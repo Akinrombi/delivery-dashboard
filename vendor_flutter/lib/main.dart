@@ -247,7 +247,7 @@ class HomePage extends StatelessWidget{
   final recent=List<Map<String,dynamic>>.from(s.orders)..sort((a,b)=>(DateTime.tryParse(b['created_at']?.toString()??'')??DateTime(2000)).compareTo(DateTime.tryParse(a['created_at']?.toString()??'')??DateTime(2000)));
   final hour=now.hour;final greeting=hour<12?'Good morning':hour<17?'Good afternoon':'Good evening';
   return RefreshIndicator(onRefresh:s.load,child:ListView(padding:const EdgeInsets.fromLTRB(17,18,17,28),children:[
-   Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('$greeting,',style:const TextStyle(color:Color(0xFF718078),fontSize:12)),Text('${v['store_name']??'Your store'} 👋',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFF17251F),fontSize:21,fontWeight:FontWeight.w800))])),const SizedBox(width:8),InkWell(borderRadius:BorderRadius.circular(30),onTap:()async{try{await s.online(v['is_open']!=true);if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(s.store?['is_open']==true?'Your store is now open':'Your store is now closed')));}catch(e){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text('Could not update store status: $e')));}},child:Container(padding:const EdgeInsets.symmetric(horizontal:13,vertical:9),decoration:BoxDecoration(color:v['is_open']==true?const Color(0xFFE8F7F0):const Color(0xFFFFF0EF),borderRadius:BorderRadius.circular(30),border:Border.all(color:v['is_open']==true?const Color(0xFFB7E5CF):const Color(0xFFF2C8C4))),child:Row(children:[Icon(Icons.circle,size:8,color:v['is_open']==true?green:const Color(0xFFD94841)),const SizedBox(width:7),Text(v['is_open']==true?'Open':'Closed',style:TextStyle(fontSize:11,fontWeight:FontWeight.w800,color:v['is_open']==true?darkGreen:const Color(0xFFB42318)))])))]),
+   Row(children:[ClipRRect(borderRadius:BorderRadius.circular(15),child:Container(width:52,height:52,color:const Color(0xFFE8F7F0),child:(v['store_logo_url']??'').toString().startsWith('http')?CachedNetworkImage(imageUrl:v['store_logo_url'].toString(),fit:BoxFit.cover,errorWidget:(_,__,___)=>const Icon(Icons.storefront,color:green,size:26)):const Icon(Icons.storefront,color:green,size:26))),const SizedBox(width:11),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('$greeting,',style:const TextStyle(color:Color(0xFF718078),fontSize:12)),Text('${v['store_name']??'Your store'} 👋',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFF17251F),fontSize:21,fontWeight:FontWeight.w800))])),const SizedBox(width:8),InkWell(borderRadius:BorderRadius.circular(30),onTap:()async{try{await s.online(v['is_open']!=true);if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(s.store?['is_open']==true?'Your store is now open':'Your store is now closed')));}catch(e){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text('Could not update store status: $e')));}},child:Container(padding:const EdgeInsets.symmetric(horizontal:13,vertical:9),decoration:BoxDecoration(color:v['is_open']==true?const Color(0xFFE8F7F0):const Color(0xFFFFF0EF),borderRadius:BorderRadius.circular(30),border:Border.all(color:v['is_open']==true?const Color(0xFFB7E5CF):const Color(0xFFF2C8C4))),child:Row(children:[Icon(Icons.circle,size:8,color:v['is_open']==true?green:const Color(0xFFD94841)),const SizedBox(width:7),Text(v['is_open']==true?'Open':'Closed',style:TextStyle(fontSize:11,fontWeight:FontWeight.w800,color:v['is_open']==true?darkGreen:const Color(0xFFB42318)))])))]),
    const SizedBox(height:19),
    Container(padding:const EdgeInsets.fromLTRB(21,20,21,18),decoration:BoxDecoration(gradient:const LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[Color(0xFF087B56),Color(0xFF0E9F6E),Color(0xFF22B77F)]),borderRadius:BorderRadius.circular(25),boxShadow:[BoxShadow(color:green.withOpacity(.18),blurRadius:22,offset:const Offset(0,9))]),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text("TODAY'S SALES",style:TextStyle(color:Colors.white.withOpacity(.8),fontSize:10,fontWeight:FontWeight.w700,letterSpacing:1.2)),const SizedBox(height:7),Text(naira.format(sales),style:const TextStyle(color:Colors.white,fontSize:36,fontWeight:FontWeight.w900,letterSpacing:-1.2)),const SizedBox(height:17),Row(children:[Text("Today's Orders  ${today.length}",style:const TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.w600)),Container(width:4,height:4,margin:const EdgeInsets.symmetric(horizontal:12),decoration:BoxDecoration(color:Colors.white.withOpacity(.7),shape:BoxShape.circle)),Text('Pending  $pending',style:const TextStyle(color:Colors.white,fontSize:11,fontWeight:FontWeight.w600))]) ])),
    const SizedBox(height:13),
@@ -405,23 +405,76 @@ Widget _detailRow(String label,String value,{bool strong=false})=>Padding(paddin
 Future<void> showOrderChat(BuildContext context,Map<String,dynamic> order) async {
  final orderId=(order['id']??'').toString(), vendorId=(order['vendor_id']??'').toString(), customerId=(order['customer_id']??'').toString();
  if(orderId.isEmpty||vendorId.isEmpty||customerId.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Chat is unavailable because this order has no linked customer account.')));return;}
+ await showModalBottomSheet<void>(context:context,isScrollControlled:true,useSafeArea:true,backgroundColor:Colors.transparent,builder:(ctx)=>OrderChatSheet(order:order));
+}
+class OrderChatSheet extends StatefulWidget {
+ const OrderChatSheet({super.key,required this.order});
+ final Map<String,dynamic> order;
+ @override State<OrderChatSheet> createState()=>_OrderChatSheetState();
+}
+class _OrderChatSheetState extends State<OrderChatSheet> {
  final controller=TextEditingController();
- await showModalBottomSheet<void>(context:context,isScrollControlled:true,backgroundColor:Colors.transparent,builder:(ctx){
-  bool sending=false;
-  return StatefulBuilder(builder:(ctx,setSheet)=>Padding(padding:EdgeInsets.only(bottom:MediaQuery.of(ctx).viewInsets.bottom),child:Container(height:MediaQuery.of(ctx).size.height*.72,decoration:const BoxDecoration(color:Colors.white,borderRadius:BorderRadius.vertical(top:Radius.circular(24))),child:Column(children:[
-   Padding(padding:const EdgeInsets.all(16),child:Row(children:[const Icon(Icons.chat_bubble_outline,color:green),const SizedBox(width:9),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Customer chat',style:TextStyle(fontSize:17,fontWeight:FontWeight.w800)),Text('Order #${order['order_number']??orderId.substring(0,8)} · Private conversation',style:const TextStyle(fontSize:11,color:Colors.black54))]))])),
-   const Divider(height:1),
-   Expanded(child:StreamBuilder<List<Map<String,dynamic>>>(stream:db.from('order_chat_messages').stream(primaryKey:['id']).eq('order_id',orderId).order('created_at'),builder:(ctx,snapshot){
-    if(snapshot.hasError)return Center(child:Text('Chat error: ${snapshot.error}'));
-    if(!snapshot.hasData)return const Center(child:CircularProgressIndicator());
-    final rows=snapshot.data!;
-    if(rows.isEmpty)return const Center(child:Text('No messages yet. Start the conversation.'));
-    return ListView.builder(reverse:false,padding:const EdgeInsets.all(14),itemCount:rows.length,itemBuilder:(ctx,i){final m=rows[i];final mine=m['sender_role']=='vendor';return Align(alignment:mine?Alignment.centerRight:Alignment.centerLeft,child:Container(constraints:const BoxConstraints(maxWidth:290),margin:const EdgeInsets.only(bottom:8),padding:const EdgeInsets.all(11),decoration:BoxDecoration(color:mine?const Color(0xFFE8F7F0):const Color(0xFFF1F3F2),borderRadius:BorderRadius.circular(14)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m['message']?.toString()??'',style:const TextStyle(fontSize:13)),Text(DateFormat('h:mm a').format(DateTime.tryParse(m['created_at']?.toString()??'')?.toLocal()??DateTime.now()),style:const TextStyle(fontSize:9,color:Colors.black45))])));});
-   })),
-   SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(12,8,12,12),child:Row(children:[Expanded(child:TextField(controller:controller,maxLines:3,minLines:1,decoration:const InputDecoration(hintText:'Message customer...',border:OutlineInputBorder(),contentPadding:EdgeInsets.symmetric(horizontal:13,vertical:11)))),const SizedBox(width:8),IconButton.filled(onPressed:sending?null:()async{final msg=controller.text.trim();if(msg.isEmpty)return;setSheet(()=>sending=true);try{await db.from('order_chat_messages').insert({'order_id':orderId,'vendor_id':vendorId,'customer_id':customerId,'sender_id':db.auth.currentUser!.id,'sender_role':'vendor','message':msg});controller.clear();}catch(e){if(ctx.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Message not sent: $e')));}finally{if(ctx.mounted)setSheet(()=>sending=false);}},icon:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.send),style:IconButton.styleFrom(backgroundColor:green,foregroundColor:Colors.white))]))),
-  ]))));
- });
- controller.dispose();
+ bool sending=false;
+ bool get closed=>const {'delivered','cancelled','completed'}.contains(widget.order['status']?.toString().toLowerCase());
+ @override void dispose(){controller.dispose();super.dispose();}
+ Future<void> send() async {
+  final msg=controller.text.trim(); if(msg.isEmpty||sending||closed)return;
+  final orderId=widget.order['id'].toString();
+  setState(()=>sending=true);
+  try {
+   await db.from('order_chat_messages').insert({'order_id':orderId,'vendor_id':widget.order['vendor_id'],'customer_id':widget.order['customer_id'],'sender_id':db.auth.currentUser!.id,'sender_role':'vendor','message':msg});
+   if(mounted)controller.clear();
+  } catch(e) {
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Message not sent: $e')));
+  } finally {if(mounted)setState(()=>sending=false);}
+ }
+ @override Widget build(BuildContext context) {
+  final orderId=widget.order['id'].toString();
+  return AnimatedPadding(
+   duration:const Duration(milliseconds:180),
+   padding:EdgeInsets.only(bottom:MediaQuery.of(context).viewInsets.bottom),
+   child:FractionallySizedBox(heightFactor:.82,child:Material(
+    color:Colors.white,borderRadius:const BorderRadius.vertical(top:Radius.circular(24)),
+    child:Column(children:[
+     Padding(padding:const EdgeInsets.fromLTRB(16,15,16,12),child:Row(children:[
+      const Icon(Icons.chat_bubble_outline,color:green),const SizedBox(width:9),
+      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+       const Text('Customer chat',style:TextStyle(fontSize:17,fontWeight:FontWeight.w800)),
+       Text('Order #${widget.order['order_number']??orderId.substring(0,8)} · Private conversation',style:const TextStyle(fontSize:11,color:Colors.black54))
+      ])),
+      if(closed)const Chip(label:Text('Closed',style:TextStyle(fontSize:10)),backgroundColor:Color(0xFFF0F2F0))
+     ])),
+     const Divider(height:1),
+     Expanded(child:StreamBuilder<List<Map<String,dynamic>>>(
+      stream:db.from('order_chat_messages').stream(primaryKey:['id']).eq('order_id',orderId).order('created_at'),
+      builder:(context,snapshot){
+       if(snapshot.hasError)return Center(child:Text('Chat error: ${snapshot.error}'));
+       if(!snapshot.hasData)return const Center(child:CircularProgressIndicator(color:green));
+       final rows=snapshot.data!;
+       if(rows.isEmpty)return const Center(child:Text('No messages yet. Start the conversation.'));
+       return ListView.builder(reverse:false,padding:const EdgeInsets.all(14),itemCount:rows.length,itemBuilder:(context,i){
+        final m=rows[i];final mine=m['sender_role']=='vendor';
+        return Align(alignment:mine?Alignment.centerRight:Alignment.centerLeft,child:Container(
+         constraints:const BoxConstraints(maxWidth:290),margin:const EdgeInsets.only(bottom:8),padding:const EdgeInsets.all(11),
+         decoration:BoxDecoration(color:mine?const Color(0xFFE8F7F0):const Color(0xFFF1F3F2),borderRadius:BorderRadius.circular(14)),
+         child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(m['message']?.toString()??'',style:const TextStyle(fontSize:13)),
+          Text(DateFormat('h:mm a').format(DateTime.tryParse(m['created_at']?.toString()??'')?.toLocal()??DateTime.now()),style:const TextStyle(fontSize:9,color:Colors.black45))
+         ])
+        ));
+       });
+      }
+     )),
+     if(closed)const SafeArea(top:false,child:Padding(padding:EdgeInsets.all(14),child:Text('This order is completed. The conversation is closed. Contact Zenzora Support if you need help with this order.',textAlign:TextAlign.center,style:TextStyle(fontSize:12,color:Colors.black54))))
+     else SafeArea(top:false,child:Padding(padding:const EdgeInsets.fromLTRB(12,8,12,12),child:Row(children:[
+      Expanded(child:TextField(controller:controller,minLines:1,maxLines:4,textInputAction:TextInputAction.newline,decoration:const InputDecoration(hintText:'Message customer...',border:OutlineInputBorder(),contentPadding:EdgeInsets.symmetric(horizontal:13,vertical:11)))),
+      const SizedBox(width:8),
+      IconButton.filled(onPressed:sending?null:send,icon:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.send),style:IconButton.styleFrom(backgroundColor:green,foregroundColor:Colors.white))
+     ])))
+    ])
+   ))
+  );
+ }
 }
 Future<void> cancelVendorOrder(BuildContext context,Map<String,dynamic> order) async {
  final reason=TextEditingController(text:'Vendor cannot fulfil order');
@@ -587,7 +640,7 @@ class _ProfilePageState extends State<ProfilePage>{
    Row(children:[const Expanded(child:Text('Store Information',style:TextStyle(fontSize:17,fontWeight:FontWeight.w800))),Container(padding:const EdgeInsets.symmetric(horizontal:9,vertical:5),decoration:BoxDecoration(color:const Color(0xFFE8F7F0),borderRadius:BorderRadius.circular(20)),child:Text(store['store_type']?.toString()??'Store',style:const TextStyle(color:darkGreen,fontSize:10,fontWeight:FontWeight.w700)))]),
    const SizedBox(height:11),
    Container(padding:const EdgeInsets.all(15),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(21),border:Border.all(color:const Color(0xFFE7EEE9))),child:Column(children:[
-    profileField(name,'Store name',Icons.storefront),const SizedBox(height:10),
+    profileField(name,'Store name',Icons.storefront),const SizedBox(height:10),Row(children:[if((store['store_logo_url']??'').toString().startsWith('http'))ClipRRect(borderRadius:BorderRadius.circular(12),child:CachedNetworkImage(imageUrl:store['store_logo_url'].toString(),width:54,height:54,fit:BoxFit.cover)),if((store['store_logo_url']??'').toString().startsWith('http'))const SizedBox(width:10),Expanded(child:OutlinedButton.icon(onPressed:()async{final picked=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:85);if(picked==null)return;try{final bytes=await picked.readAsBytes();final path='${state.vendorId}/store-logo-${DateTime.now().millisecondsSinceEpoch}.jpg';await db.storage.from('vendor-menu-images').uploadBinary(path,bytes,fileOptions:const FileOptions(contentType:'image/jpeg',upsert:true));final url=db.storage.from('vendor-menu-images').getPublicUrl(path);await state.saveSettings({'store_logo_url':url});if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Restaurant logo updated.')));}catch(e){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Logo upload failed: $e')));}},icon:const Icon(Icons.image_outlined),label:const Text('Change restaurant logo')))],),const SizedBox(height:10),
     DropdownButtonFormField<String>(value:storeType,decoration:const InputDecoration(prefixIcon:Icon(Icons.category_outlined,color:green,size:18),labelText:'Store category',isDense:true),items:const [DropdownMenuItem(value:'restaurant',child:Text('Restaurant')),DropdownMenuItem(value:'supermarket',child:Text('Supermarket')),DropdownMenuItem(value:'grocery',child:Text('Grocery')),DropdownMenuItem(value:'convenience',child:Text('Convenience store')),DropdownMenuItem(value:'drinks',child:Text('Drinks')),DropdownMenuItem(value:'household',child:Text('Household'))],onChanged:(v)=>setState(()=>storeType=v??'restaurant')),const SizedBox(height:10),
     profileField(address,'Store address',Icons.location_on_outlined,maxLines:2),const SizedBox(height:10),
     profileField(phone,'Store phone',Icons.phone,keyboard:TextInputType.phone),const SizedBox(height:10),
@@ -603,11 +656,46 @@ class _ProfilePageState extends State<ProfilePage>{
    profileAction(context,Icons.insights_outlined,'Performance','Sales and order performance',()=>showModalBottomSheet<void>(context:context,shape:const RoundedRectangleBorder(borderRadius:BorderRadius.vertical(top:Radius.circular(24))),builder:(_)=>Padding(padding:const EdgeInsets.all(22),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Store performance',style:TextStyle(fontSize:18,fontWeight:FontWeight.w800)),const SizedBox(height:14),Text('Total orders: '+state.orders.length.toString()),Text('Lifetime earnings: '+naira.format(state.wallet?['total_earned']??0)),Text('Store rating: '+(store['rating']??'Not rated yet').toString()),const SizedBox(height:18)])))),
    profileAction(context,Icons.receipt_long_outlined,'Payout History','Wallet transactions and withdrawals',()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const WalletPage()))),
    profileAction(context,Icons.settings_outlined,'Settings',state.soundEnabled?'Sound and vibration are on':'Sound and vibration are off',()=>showDialog<void>(context:context,builder:(d)=>AlertDialog(title:const Text('New order alerts'),content:SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Sound and vibration'),value:state.soundEnabled,onChanged:(v){state.setSoundEnabled(v);Navigator.pop(d);}),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Close'))]))),
+   profileAction(context,Icons.support_agent,'Zenzora Support','Chat with our team about orders or customer issues',()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const VendorSupportPage()))),
    profileAction(context,Icons.logout,'Sign out','Sign out of this vendor account',()=>db.auth.signOut(),danger:true)
   ])));
  }
  Widget profileField(TextEditingController controller,String label,IconData icon,{TextInputType keyboard=TextInputType.text,int maxLines=1})=>TextField(controller:controller,keyboardType:keyboard,maxLines:maxLines,style:const TextStyle(fontSize:12,color:Color(0xFF17251F)),decoration:InputDecoration(prefixIcon:Icon(icon,color:green,size:18),labelText:label,isDense:true,contentPadding:const EdgeInsets.symmetric(horizontal:12,vertical:13)));
  Widget profileAction(BuildContext context,IconData icon,String title,String subtitle,VoidCallback onTap,{bool danger=false})=>ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:4),leading:Container(width:38,height:38,decoration:BoxDecoration(color:danger?const Color(0xFFFFF0EF):const Color(0xFFE8F7F0),borderRadius:BorderRadius.circular(12)),child:Icon(icon,color:danger?const Color(0xFFB42318):green,size:19)),title:Text(title,style:TextStyle(fontSize:12,fontWeight:FontWeight.w700,color:danger?const Color(0xFFB42318):const Color(0xFF17251F))),subtitle:Text(subtitle,style:const TextStyle(fontSize:10,color:Color(0xFF87948C))),trailing:const Icon(Icons.chevron_right,color:Color(0xFF87948C)),onTap:onTap);
+}
+
+class VendorSupportPage extends StatefulWidget {
+ const VendorSupportPage({super.key});
+ @override State<VendorSupportPage> createState()=>_VendorSupportPageState();
+}
+class _VendorSupportPageState extends State<VendorSupportPage> {
+ final controller=TextEditingController();bool sending=false;
+ @override void dispose(){controller.dispose();super.dispose();}
+ Future<void> send() async {
+  final text=controller.text.trim();if(text.isEmpty||sending)return;
+  final vendorId=context.read<VendorState>().vendorId;
+  setState(()=>sending=true);
+  try {await db.from('vendor_support_messages').insert({'vendor_id':vendorId,'sender_type':'vendor','message':text,'status':'open'});if(mounted)controller.clear();}
+  catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Message not sent: $e')));}
+  finally{if(mounted)setState(()=>sending=false);}
+ }
+ @override Widget build(BuildContext context) {
+  final vendorId=context.watch<VendorState>().vendorId;
+  return Scaffold(appBar:AppBar(title:const Text('Zenzora Support')),body:Column(children:[
+   const Padding(padding:EdgeInsets.all(14),child:Text('Tell our support team about an order problem, customer complaint, payment issue or anything affecting your store.',style:TextStyle(color:Colors.black54))),
+   Expanded(child:StreamBuilder<List<Map<String,dynamic>>>(stream:db.from('vendor_support_messages').stream(primaryKey:['id']).eq('vendor_id',vendorId).order('created_at'),builder:(context,snapshot){
+    if(snapshot.hasError)return Center(child:Text('Could not load support chat: ${snapshot.error}'));
+    if(!snapshot.hasData)return const Center(child:CircularProgressIndicator(color:green));
+    final messages=snapshot.data!;
+    if(messages.isEmpty)return const Center(child:Text('No support messages yet. Send us a message and our team will follow up.'));
+    return ListView.builder(padding:const EdgeInsets.all(14),itemCount:messages.length,itemBuilder:(context,i){
+     final m=messages[i];final mine=m['sender_type']=='vendor';
+     return Align(alignment:mine?Alignment.centerRight:Alignment.centerLeft,child:Container(margin:const EdgeInsets.only(bottom:9),padding:const EdgeInsets.all(12),constraints:const BoxConstraints(maxWidth:300),decoration:BoxDecoration(color:mine?const Color(0xFFE8F7F0):const Color(0xFFF1F3F2),borderRadius:BorderRadius.circular(14)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m['message']?.toString()??''),const SizedBox(height:4),Text(mine?'You':'Zenzora Support',style:const TextStyle(fontSize:10,color:Colors.black45))])));
+    });
+   })),
+   SafeArea(top:false,child:Padding(padding:const EdgeInsets.all(12),child:Row(children:[Expanded(child:TextField(controller:controller,minLines:1,maxLines:4,decoration:const InputDecoration(hintText:'Message Zenzora Support...',border:OutlineInputBorder()))),const SizedBox(width:8),IconButton.filled(onPressed:sending?null:send,icon:sending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.send),style:IconButton.styleFrom(backgroundColor:green,foregroundColor:Colors.white))])))
+  ]));
+ }
 }
 
 class SettingsPage extends StatefulWidget{const SettingsPage({super.key});@override State<SettingsPage> createState()=>_SettingsPageState();}
