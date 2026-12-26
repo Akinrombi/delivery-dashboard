@@ -216,7 +216,26 @@ class _AuthPageState extends State<AuthPage>{
 }
 
 class Shell extends StatefulWidget{const Shell({super.key});@override State<Shell> createState()=>_ShellState();}
-class _ShellState extends State<Shell>{int tab=0;DateTime? back;@override Widget build(BuildContext c){final pages=[const HomePage(),const OrdersPage(),const MenuPage(),const ProfilePage()];return PopScope(canPop:false,onPopInvoked:(did){if(did)return;if(tab!=0){setState(()=>tab=0);return;}final now=DateTime.now();if(back==null||now.difference(back!)>const Duration(seconds:2)){back=now;ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Press back again to exit Zenzora Vendor')));}else{SystemNavigator.pop();}},child:Scaffold(body:IndexedStack(index:tab,children:pages),bottomNavigationBar:NavigationBar(backgroundColor:panel,selectedIndex:tab,indicatorColor:green.withOpacity(.25),onDestinationSelected:(v)=>setState(()=>tab=v),destinations:const[NavigationDestination(icon:Icon(Icons.home_outlined),label:'Home'),NavigationDestination(icon:Icon(Icons.receipt_long),label:'Orders'),NavigationDestination(icon:Icon(Icons.restaurant_menu),label:'Menu'),NavigationDestination(icon:Icon(Icons.person_outline),label:'Profile')])));}}
+class _ShellState extends State<Shell>{
+ int tab=0;DateTime? back;
+ @override Widget build(BuildContext c){
+  final s=c.watch<VendorState>();
+  final pages=[HomePage(onNavigate:(v)=>setState(()=>tab=v)),const OrdersPage(),const MenuPage(),const ProfilePage()];
+  final labels=['Home','Orders','Menu','Profile'];
+  final icons=[Icons.home_outlined,Icons.receipt_long_outlined,Icons.restaurant_menu_outlined,Icons.person_outline];
+  final activeIcons=[Icons.home,Icons.receipt_long,Icons.restaurant_menu,Icons.person];
+  final hasNew=s.orders.any((o)=>o['status']=='new');
+  return PopScope(canPop:false,onPopInvoked:(did){if(did)return;if(tab!=0){setState(()=>tab=0);return;}final now=DateTime.now();if(back==null||now.difference(back!)>const Duration(seconds:2)){back=now;ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Press back again to exit Zenzora Vendor')));}else{SystemNavigator.pop();}},
+   child:Scaffold(body:IndexedStack(index:tab,children:pages),
+    bottomNavigationBar:SafeArea(top:false,child:Container(margin:const EdgeInsets.fromLTRB(14,4,14,9),padding:const EdgeInsets.symmetric(vertical:8,horizontal:6),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(23),border:Border.all(color:const Color(0xFFE7EEE9)),boxShadow:[BoxShadow(color:Colors.black.withOpacity(.07),blurRadius:24,offset:const Offset(0,7))]),child:Row(children:List.generate(4,(i){
+     final selected=tab==i;
+     return Expanded(child:InkWell(borderRadius:BorderRadius.circular(16),onTap:()=>setState(()=>tab=i),child:Container(padding:const EdgeInsets.symmetric(vertical:8),decoration:BoxDecoration(color:selected?green.withOpacity(.09):Colors.transparent,borderRadius:BorderRadius.circular(16)),child:Column(mainAxisSize:MainAxisSize.min,children:[
+      Stack(clipBehavior:Clip.none,children:[Icon(selected?activeIcons[i]:icons[i],color:selected?green:const Color(0xFF87948C),size:22),if(i==1&&hasNew)const Positioned(right:-5,top:-3,child:DecoratedBox(decoration:BoxDecoration(color:Color(0xFFE5484D),shape:BoxShape.circle,border:Border.fromBorderSide(BorderSide(color:Colors.white,width:1.5))),child:SizedBox(width:9,height:9)))]),
+      const SizedBox(height:4),Text(labels[i],style:TextStyle(fontSize:10,fontWeight:selected?FontWeight.w700:FontWeight.w500,color:selected?green:const Color(0xFF87948C)))
+     ]))));
+    })) ))));
+ }
+}
 
 class HomePage extends StatelessWidget{const HomePage({super.key});@override Widget build(BuildContext c){final s=c.watch<VendorState>();final v=s.store!;final now=DateTime.now();final today=s.orders.where((o){final d=DateTime.tryParse(o['created_at']?.toString()??'');return d!=null&&d.year==now.year&&d.month==now.month&&d.day==now.day;}).toList();final sales=today.where((o)=>o['status']!='cancelled').fold<double>(0,(a,o)=>a+(double.tryParse((o['vendor_net']??o['total']??0).toString())??0));final incoming=s.orders.where((o)=>o['status']=='new').toList();return RefreshIndicator(onRefresh:s.load,child:ListView(padding:const EdgeInsets.all(18),children:[
  Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Good day,',style:TextStyle(color:Colors.black54)),Text(v['store_name']?.toString()??'Your store',style:const TextStyle(fontSize:21,fontWeight:FontWeight.bold))])),const CircleAvatar(backgroundColor:green,child:Icon(Icons.store,color:Colors.white))]),
