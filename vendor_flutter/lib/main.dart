@@ -470,14 +470,15 @@ class _ProfilePageState extends State<ProfilePage>{
  late final bank=TextEditingController(text:context.read<VendorState>().store?['bank_name']?.toString()??'');
  late final account=TextEditingController(text:context.read<VendorState>().store?['account_number']?.toString()??'');
  late final holder=TextEditingController(text:context.read<VendorState>().store?['account_name']?.toString()??'');
- bool saving=false;
+ bool saving=false;String storeType='restaurant';
+ @override void initState(){super.initState();storeType=context.read<VendorState>().store?['store_type']?.toString()??'restaurant';}
  @override void dispose(){for(final field in [name,address,phone,open,close,bank,account,holder]){field.dispose();}super.dispose();}
  Future<void> save()async{
   final state=context.read<VendorState>();
   if(name.text.trim().isEmpty||address.text.trim().isEmpty||phone.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Enter your store name, address and phone number.')));return;}
   setState(()=>saving=true);
   try{
-   await state.saveSettings({'store_name':name.text.trim(),'address':address.text.trim(),'phone':phone.text.trim(),'open_time':open.text.trim(),'close_time':close.text.trim(),'bank_name':bank.text.trim(),'account_number':account.text.trim(),'account_name':holder.text.trim()});
+   await state.saveSettings({'store_name':name.text.trim(),'store_type':storeType,'address':address.text.trim(),'phone':phone.text.trim(),'open_time':open.text.trim(),'close_time':close.text.trim(),'bank_name':bank.text.trim(),'account_number':account.text.trim(),'account_name':holder.text.trim()});
    if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Store information saved.')));
   }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Could not save store information: $e')));}
   finally{if(mounted)setState(()=>saving=false);}
@@ -506,6 +507,7 @@ class _ProfilePageState extends State<ProfilePage>{
    const SizedBox(height:11),
    Container(padding:const EdgeInsets.all(15),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(21),border:Border.all(color:const Color(0xFFE7EEE9))),child:Column(children:[
     profileField(name,'Store name',Icons.storefront),const SizedBox(height:10),
+    DropdownButtonFormField<String>(value:storeType,decoration:const InputDecoration(prefixIcon:Icon(Icons.category_outlined,color:green,size:18),labelText:'Store category',isDense:true),items:const [DropdownMenuItem(value:'restaurant',child:Text('Restaurant')),DropdownMenuItem(value:'supermarket',child:Text('Supermarket')),DropdownMenuItem(value:'grocery',child:Text('Grocery')),DropdownMenuItem(value:'convenience',child:Text('Convenience store')),DropdownMenuItem(value:'drinks',child:Text('Drinks')),DropdownMenuItem(value:'household',child:Text('Household'))],onChanged:(v)=>setState(()=>storeType=v??'restaurant')),const SizedBox(height:10),
     profileField(address,'Store address',Icons.location_on_outlined,maxLines:2),const SizedBox(height:10),
     profileField(phone,'Store phone',Icons.phone,keyboard:TextInputType.phone),const SizedBox(height:10),
     Row(children:[Expanded(child:profileField(open,'Opening time',Icons.schedule)),const SizedBox(width:9),Expanded(child:profileField(close,'Closing time',Icons.schedule))]),
