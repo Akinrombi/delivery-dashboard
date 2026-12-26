@@ -24,3 +24,4 @@ jobs:
           node scripts/check-inline-js.cjs analytics.html
           node scripts/check-inline-js.cjs scheduled-orders.html
           node --check vendor-ops.js
+          node --check vendor-premium-ui.js
