@@ -129,7 +129,7 @@
     var hero = document.createElement("section");
     hero.id = "zzSalesHero";
     hero.className = "zz-sales-hero";
-    hero.innerHTML = '<div class="zz-hero-glow"></div><div class="zz-hero-label">TODAY\\'S SALES</div><div class="zz-hero-sales" id="zzHeroSales">₦0</div><div class="zz-hero-meta"><span>Today\\'s Orders <strong id="zzHeroOrders">0</strong></span><i></i><span>Pending <strong id="zzHeroPending">0</strong></span></div>';
+    hero.innerHTML = '<div class="zz-hero-glow"></div><div class="zz-hero-label">TODAYS SALES</div><div class="zz-hero-sales" id="zzHeroSales">₦0</div><div class="zz-hero-meta"><span>Orders Today <strong id="zzHeroOrders">0</strong></span><i></i><span>Pending <strong id="zzHeroPending">0</strong></span></div>';
     var quick = document.createElement("div");
     quick.className = "zz-quick-actions";
     quick.innerHTML = '<button type="button" class="zz-add-action" id="zzAddItem"><span>＋</span><b>Add Item</b></button><button type="button" class="zz-view-action" id="zzViewOrders"><span>▤</span><b>View Orders</b></button>';
@@ -203,10 +203,15 @@
     var nav = $(".mobile-bottom");
     if (!nav) return;
     nav.innerHTML =
-      '<button class="mobile-nav-btn active" data-mobile-page="dashboard" onclick="navigate(\\'dashboard\\')"><svg class="zz-nav-icon" viewBox="0 0 24 24"><path d="M3 10.8 12 3l9 7.8v9.1a1.1 1.1 0 0 1-1.1 1.1H4.1A1.1 1.1 0 0 1 3 19.9z"/><path d="M9 21v-7h6v7"/></svg><span>Home</span></button>' +
-      '<button class="mobile-nav-btn" data-mobile-page="orders" onclick="navigate(\\'orders\\')"><span class="zz-nav-wrap"><svg class="zz-nav-icon" viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17H5V4a1 1 0 0 1 1-1Z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><i id="zzOrdersDot" class="zz-orders-dot" hidden></i></span><span>Orders</span></button>' +
-      '<button class="mobile-nav-btn" data-mobile-page="menu" onclick="navigate(\\'menu\\')"><svg class="zz-nav-icon" viewBox="0 0 24 24"><path d="M4 3v7a3 3 0 0 0 6 0V3M7 3v18M16 3v18M16 3c3 2 4 5 4 8h-4"/></svg><span>Menu</span></button>' +
-      '<button class="mobile-nav-btn" data-mobile-page="restaurant" onclick="navigate(\\'restaurant\\')"><svg class="zz-nav-icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profile</span></button>';
+      '<button class="mobile-nav-btn active" data-mobile-page="dashboard"><svg class="zz-nav-icon" viewBox="0 0 24 24"><path d="M3 10.8 12 3l9 7.8v9.1a1.1 1.1 0 0 1-1.1 1.1H4.1A1.1 1.1 0 0 1 3 19.9z"/><path d="M9 21v-7h6v7"/></svg><span>Home</span></button>' +
+      '<button class="mobile-nav-btn" data-mobile-page="orders"><span class="zz-nav-wrap"><svg class="zz-nav-icon" viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17H5V4a1 1 0 0 1 1-1Z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><i id="zzOrdersDot" class="zz-orders-dot" hidden></i></span><span>Orders</span></button>' +
+      '<button class="mobile-nav-btn" data-mobile-page="menu"><svg class="zz-nav-icon" viewBox="0 0 24 24"><path d="M4 3v7a3 3 0 0 0 6 0V3M7 3v18M16 3v18M16 3c3 2 4 5 4 8h-4"/></svg><span>Menu</span></button>' +
+      '<button class="mobile-nav-btn" data-mobile-page="restaurant"><svg class="zz-nav-icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profile</span></button>';
+    $$(".mobile-nav-btn", nav).forEach(function (button) {
+      button.addEventListener("click", function () {
+        if (window.navigate) window.navigate(button.getAttribute("data-mobile-page"));
+      });
+    });
   }
   function refreshProfile() {
     var source = $("#totalEarnings"), target = $("#zzProfileGross");
