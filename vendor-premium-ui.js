@@ -260,7 +260,7 @@
     }
     grid.innerHTML = items.map(function (item) {
       var image = item.image_url || item.image || item.photo_url || item.photo || item.imageUrl || "";
-      if (!/^https?:\\/\\//i.test(String(image))) image = "";
+      if (String(image).indexOf("https://") !== 0 && String(image).indexOf("http://") !== 0) image = "";
       var available = !!item.in_stock && !(item.stock_pause_until && new Date(item.stock_pause_until).getTime() > Date.now());
       var imageMarkup = image
         ? '<img class="zz-menu-image" src="' + escape(image) + '" alt="' + escape(item.name) + '" loading="lazy">'
