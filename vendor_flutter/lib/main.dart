@@ -412,9 +412,48 @@ class _OrderCardState extends State<OrderCard>{
  }
 }
 
-class MenuPage extends StatefulWidget{const MenuPage({super.key});@override State<MenuPage> createState()=>_MenuPageState();}
-class _MenuPageState extends State<MenuPage>{String query='';@override Widget build(BuildContext c){final s=c.watch<VendorState>();final items=s.menu.where((x)=>(x['name']??'').toString().toLowerCase().contains(query.toLowerCase())).toList();return Scaffold(appBar:AppBar(title:const Text('Menu'),backgroundColor:bg,actions:[IconButton(onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const FoodEditor())),icon:const Icon(Icons.add_circle,color:green,size:28))]),body:Column(children:[Padding(padding:const EdgeInsets.all(14),child:TextField(onChanged:(v)=>setState(()=>query=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Search food by name'))),Expanded(child:items.isEmpty?Empty(icon:Icons.restaurant_menu,text:query.isEmpty?'Add your first menu item.':'No food found for \'$query\'.'):RefreshIndicator(onRefresh:s.loadMenu,child:ListView(padding:const EdgeInsets.fromLTRB(14,0,14,14),children:items.map((x)=>FoodTile(item:x)).toList()))) ]));}}
-class FoodTile extends StatelessWidget{const FoodTile({super.key,required this.item});final Map<String,dynamic> item;@override Widget build(BuildContext c){final s=c.read<VendorState>();final url=item['image_url']?.toString();return Container(margin:const EdgeInsets.only(bottom:10),padding:const EdgeInsets.all(9),decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(17)),child:Row(children:[ClipRRect(borderRadius:BorderRadius.circular(12),child:CachedNetworkImage(imageUrl:url?.isNotEmpty==true?url!:fallbackFood,width:72,height:72,fit:BoxFit.cover,errorWidget:(_,__,___)=>Image.network(fallbackFood,width:72,height:72,fit:BoxFit.cover))),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(item['name']?.toString()??'Food',style:const TextStyle(fontWeight:FontWeight.bold)),Text(item['category']?.toString()??'Main Dishes',style:const TextStyle(color:Colors.black45,fontSize:11)),Text(naira.format(item['price']??0),style:const TextStyle(color:green,fontWeight:FontWeight.bold))])),Column(children:[Switch(value:item['in_stock']==true,activeColor:green,onChanged:(_)=>s.stock(item)),PopupMenuButton<String>(onSelected:(v){if(v=='edit')Navigator.push(c,MaterialPageRoute(builder:(_)=>FoodEditor(item:item)));if(v=='delete')s.deleteFood(item['id'].toString());},itemBuilder:(_)=>const[PopupMenuItem(value:'edit',child:Text('Edit')),PopupMenuItem(value:'delete',child:Text('Delete'))])]) ]));}}
+class MenuPage extends StatefulWidget {
+ const MenuPage({super.key});
+ @override State<MenuPage> createState()=>_MenuPageState();
+}
+class _MenuPageState extends State<MenuPage>{
+ String query='';
+ @override Widget build(BuildContext context){
+  final state=context.watch<VendorState>();
+  final items=state.menu.where((x)=>(x['name']??'').toString().toLowerCase().contains(query.toLowerCase())).toList();
+  return Scaffold(appBar:AppBar(title:const Text('Menu',style:TextStyle(fontWeight:FontWeight.w800))),body:Column(children:[
+   Padding(padding:const EdgeInsets.fromLTRB(15,4,15,10),child:TextField(onChanged:(v)=>setState(()=>query=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search,color:green),hintText:'Search your menu'))),
+   Padding(padding:const EdgeInsets.fromLTRB(15,0,15,13),child:SizedBox(width:double.infinity,child:FilledButton.icon(style:FilledButton.styleFrom(backgroundColor:green,minimumSize:const Size.fromHeight(51),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(15))),onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const FoodEditor())),icon:const Icon(Icons.add),label:const Text('Add New Item',style:TextStyle(fontWeight:FontWeight.w800))))),
+   Expanded(child:items.isEmpty?Empty(icon:Icons.restaurant_menu,text:query.isEmpty?'Add your first menu item.':'No food found for "$query".'):RefreshIndicator(onRefresh:state.loadMenu,child:ListView(padding:const EdgeInsets.fromLTRB(14,0,14,20),children:items.map((x)=>FoodTile(item:x)).toList())))
+  ]));
+ }
+}
+class FoodTile extends StatelessWidget{
+ const FoodTile({super.key,required this.item});final Map<String,dynamic> item;
+ @override Widget build(BuildContext context){
+  final state=context.read<VendorState>();final url=item['image_url']?.toString()??'';final available=item['in_stock']==true;
+  return Opacity(opacity:available?1:.62,child:Container(margin:const EdgeInsets.only(bottom:12),padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:available?Colors.white:const Color(0xFFF0F2F0),borderRadius:BorderRadius.circular(20),border:Border.all(color:const Color(0xFFE7EEE9))),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+   ClipRRect(borderRadius:BorderRadius.circular(14),child:Container(width:104,height:112,color:const Color(0xFFF0F4F1),child:url.startsWith('http')?CachedNetworkImage(imageUrl:url,fit:BoxFit.cover,placeholder:(_,__)=>const Center(child:CircularProgressIndicator(strokeWidth:2,color:green)),errorWidget:(_,__,___)=>const Icon(Icons.restaurant,color:green,size:30)):const Icon(Icons.restaurant,color:green,size:30))),
+   const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    Text(item['name']?.toString()??'Food',maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:13,fontWeight:FontWeight.w800,color:available?const Color(0xFF17251F):const Color(0xFF87948C))),
+    const SizedBox(height:3),Text(item['description']?.toString()??item['category']?.toString()??'Menu item',maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:10,color:Color(0xFF87948C))),
+    const SizedBox(height:7),Text(naira.format(item['price']??0),style:TextStyle(fontSize:16,fontWeight:FontWeight.w900,color:available?green:const Color(0xFF87948C))),
+    const SizedBox(height:7),Row(children:[
+     Text(available?'Available':'Sold Out',style:TextStyle(fontSize:10,fontWeight:FontWeight.w700,color:available?darkGreen:const Color(0xFF87948C))),const Spacer(),
+     Switch.adaptive(value:available,activeColor:green,onChanged:(v)async{try{await state.stock(item);}catch(e){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Could not update availability: $e')));}}),
+     PopupMenuButton<String>(padding:EdgeInsets.zero,onSelected:(v)async{
+      if(v=='edit')Navigator.push(context,MaterialPageRoute(builder:(_)=>FoodEditor(item:item)));
+      if(v=='delete'){
+       final confirm=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:const Text('Delete menu item?'),content:Text('Remove '+(item['name']??'this item').toString()+' from your menu?'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Keep')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Delete'))]));
+       if(confirm==true){try{await state.deleteFood(item['id'].toString());}catch(e){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Delete failed: $e')));}}
+      }
+     },itemBuilder:(_)=>const[PopupMenuItem(value:'edit',child:Text('Edit item')),PopupMenuItem(value:'delete',child:Text('Delete item'))])
+    ])
+   ]))
+  ])));
+ }
+}
+
 class FoodEditor extends StatefulWidget{const FoodEditor({super.key,this.item});final Map<String,dynamic>? item;@override State<FoodEditor> createState()=>_FoodEditorState();}
 class _FoodEditorState extends State<FoodEditor>{final name=TextEditingController(),desc=TextEditingController(),price=TextEditingController();String category='Main Dishes';XFile? photo;bool busy=false;@override void initState(){super.initState();final x=widget.item;if(x!=null){name.text=x['name']?.toString()??'';desc.text=x['description']?.toString()??'';price.text=x['price']?.toString()??'';category=x['category']?.toString()??category;}}@override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:Text(widget.item==null?'Add food':'Edit food'),backgroundColor:bg),body:ListView(padding:const EdgeInsets.all(18),children:[OutlinedButton.icon(onPressed:()async{final p=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:82);if(p!=null)setState(()=>photo=p);},icon:const Icon(Icons.photo),label:Text(photo==null?'Choose food photo':'Photo selected')),const SizedBox(height:12),TextField(controller:name,decoration:const InputDecoration(labelText:'Food name')),const SizedBox(height:12),TextField(controller:desc,decoration:const InputDecoration(labelText:'Description'),maxLines:3),const SizedBox(height:12),TextField(controller:price,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Price (₦)')),const SizedBox(height:12),DropdownButtonFormField(value:category,decoration:const InputDecoration(labelText:'Category'),items:['Main Dishes','Beans','Protein','Swallow','Soup','Soft Drink','Groceries'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(v)=>setState(()=>category=v??'Main Dishes')),const SizedBox(height:20),FilledButton(style:FilledButton.styleFrom(backgroundColor:green),onPressed:busy?null:()async{final p=double.tryParse(price.text);if(name.text.trim().isEmpty||p==null||p<=0){ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Enter a food name and valid price.')));return;}setState(()=>busy=true);try{await c.read<VendorState>().saveFood(id:widget.item?['id']?.toString(),name:name.text,category:category,desc:desc.text,price:p,photo:photo);if(c.mounted)Navigator.pop(c);}catch(e){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}if(mounted)setState(()=>busy=false);},child:Text(busy?'Saving...':'Save food'))]));}
 
