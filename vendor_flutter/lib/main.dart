@@ -318,16 +318,99 @@ class _OrdersPageState extends State<OrdersPage> {
  }
 }
 
-class OrderCard extends StatefulWidget{const OrderCard({super.key,required this.order});final Map<String,dynamic> order;@override State<OrderCard> createState()=>_OrderCardState();}
-class _OrderCardState extends State<OrderCard>{bool busy=false;@override Widget build(BuildContext c){final order=widget.order;final s=c.watch<VendorState>();final status=order['status']?.toString()??'new';final created=DateTime.tryParse(order['created_at']?.toString()??'');final items=order['items'] is List?order['items'] as List:[];final ref=order['order_number']?.toString()??order['id'].toString().substring(0,8);return Container(margin:const EdgeInsets.only(bottom:12),padding:const EdgeInsets.all(15),decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(18),border:Border.all(color:status=='new'?green.withOpacity(.5):Colors.black12)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
- Row(children:[Expanded(child:Text('#Z-'+ref,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16))),Text(status.replaceAll('_',' ').toUpperCase(),style:const TextStyle(color:green,fontSize:10))]),
- Text(order['customer_name']?.toString()??'Customer'),if(created!=null)Text(DateFormat('h:mm a').format(created),style:const TextStyle(color:Colors.black45,fontSize:11)),const Divider(color:Colors.black12),
- ...items.map((x){final m=x is Map?x:{};return Text((m['quantity']??m['qty']??1).toString()+'× '+(m['name']??m['title']??'Item').toString());}),
- Text(order['delivery_address']?.toString()??'Address unavailable',style:const TextStyle(color:Colors.black54,fontSize:12)),const SizedBox(height:8),Row(children:[const Text('Total'),const Spacer(),Text(naira.format(order['total']??0),style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17))]),
- if(status=='new')...[
- Text('Awaiting your response',style:const TextStyle(color:Colors.amber,fontSize:12)),Row(children:[Expanded(child:OutlinedButton(onPressed:busy||s.busyOrderIds.contains(order['id'].toString())?null:()async{setState(()=>busy=true);try{await s.reject(order['id'].toString());if(mounted)ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Order rejected')));}catch(e){if(mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text('Reject failed: $e')));}if(mounted)setState(()=>busy=false);},child:const Text('Reject'))),const SizedBox(width:8),Expanded(child:FilledButton(style:FilledButton.styleFrom(backgroundColor:green),onPressed:busy||s.busyOrderIds.contains(order['id'].toString())?null:()async{setState(()=>busy=true);try{await s.accept(order['id'].toString());if(mounted)ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Order Accepted')));}catch(e){if(mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text('Accept failed: $e')));}if(mounted)setState(()=>busy=false);},child:busy||s.busyOrderIds.contains(order['id'].toString())?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Text('Accept')))]),
- ]else if(status=='preparing')SizedBox(width:double.infinity,child:FilledButton(style:FilledButton.styleFrom(backgroundColor:green),onPressed:busy||s.busyOrderIds.contains(order['id'].toString())?null:()async{setState(()=>busy=true);try{await s.ready(order['id'].toString());if(mounted)ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Order marked ready')));}catch(e){if(mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text('Ready failed: $e')));}if(mounted)setState(()=>busy=false);},child:busy||s.busyOrderIds.contains(order['id'].toString())?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Text('Mark ready for rider'))),
- ]));}}
+Future<void> showMissingItems(BuildContext context,Map<String,dynamic> order) async {
+ final state=context.read<VendorState>();
+ final raw=order['items'];
+ if(raw is! List||raw.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('This order has no item details.')));return;}
+ final items=raw.whereType<Map>().map((x)=>Map<String,dynamic>.from(x)).toList();
+ final eligible=items.where((x)=>(x['id']??x['menu_item_id'])!=null).toList();
+ if(eligible.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('These order items cannot be matched to menu records.')));return;}
+ final selected=<String>{};final replacements=<String,String>{};String reason='Out of stock';
+ await showDialog<void>(context:context,builder:(dialogContext)=>StatefulBuilder(builder:(dialogContext,setDialogState){
+  double unitPrice(Map<String,dynamic> item){
+   final q=(item['quantity']??item['qty']??1) as num;final p=item['unit_price']??item['price'];
+   if(p!=null)return double.tryParse(p.toString())??0;
+   return q==0?0:(double.tryParse(item['line_total']?.toString()??'0')??0)/q;
+  }
+  return AlertDialog(backgroundColor:Colors.white,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),title:const Text('Item Missing / Replace',style:TextStyle(fontWeight:FontWeight.w800)),content:SizedBox(width:420,child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+   const Text('Select unavailable items. The customer chooses whether to continue with the remaining order or cancel.',style:TextStyle(fontSize:12,color:Colors.black54)),const SizedBox(height:12),
+   ...eligible.map((item){
+    final id=(item['id']??item['menu_item_id']).toString();final qty=(item['quantity']??item['qty']??1).toString();
+    final matching=state.menu.where((m)=>m['id'].toString()!=id&&m['in_stock']==true&&(double.tryParse(m['price']?.toString()??'0')??-1)==unitPrice(item)).toList();
+    return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+     CheckboxListTile(contentPadding:EdgeInsets.zero,dense:true,value:selected.contains(id),activeColor:green,title:Text((item['name']??item['item_name']??'Item').toString(),style:const TextStyle(fontWeight:FontWeight.w700)),subtitle:Text('Quantity: '+qty,style:const TextStyle(fontSize:11,color:Colors.black54)),onChanged:(v)=>setDialogState((){if(v==true){selected.add(id);}else{selected.remove(id);replacements.remove(id);}})),
+     if(selected.contains(id))Padding(padding:const EdgeInsets.only(left:12,bottom:10),child:DropdownButtonFormField<String>(value:replacements[id],decoration:const InputDecoration(labelText:'Replacement (optional)',isDense:true),items:matching.map((m)=>DropdownMenuItem(value:m['id'].toString(),child:Text(m['name'].toString(),overflow:TextOverflow.ellipsis))).toList(),onChanged:(v)=>setDialogState((){if(v==null){replacements.remove(id);}else{replacements[id]=v;}}),hint:Text(matching.isEmpty?'No same-price replacement':'Choose replacement or refund'))),
+     const Divider(height:1,color:Color(0xFFE7EEE9))
+    ];
+   }),
+   const SizedBox(height:12),
+   DropdownButtonFormField<String>(value:reason,decoration:const InputDecoration(labelText:'Reason',isDense:true),items:const [DropdownMenuItem(value:'Out of stock',child:Text('Out of stock')),DropdownMenuItem(value:'Supplier unavailable',child:Text('Supplier unavailable')),DropdownMenuItem(value:'Quality issue',child:Text('Quality issue'))],onChanged:(v)=>setDialogState(()=>reason=v??'Out of stock'))
+  ]))),actions:[
+   TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Cancel')),
+   FilledButton(style:FilledButton.styleFrom(backgroundColor:green),onPressed:selected.isEmpty?null:()async{
+    try{
+     final missing=eligible.where((item)=>selected.contains((item['id']??item['menu_item_id']).toString())).map((item)=>{'item_id':(item['id']??item['menu_item_id']).toString(),'quantity':(item['quantity']??item['qty']??1)}).toList();
+     final options=replacements.entries.map((e)=>{'item_id':e.key,'replacement_menu_item_id':e.value}).toList();
+     await db.rpc('vendor_submit_order_change_request',params:{'p_order_id':order['id'],'p_missing_items':missing,'p_reason':reason,'p_replacement_options':options});
+     await state.loadOrders();
+     if(dialogContext.mounted)Navigator.pop(dialogContext);
+     if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Item change request sent to the customer.')));
+    }catch(e){if(dialogContext.mounted)ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(content:Text('Could not submit item change: $e')));}
+   },child:const Text('Send to customer'))
+  ]);
+ }));
+}
+class OrderCard extends StatefulWidget {
+ const OrderCard({super.key,required this.order,this.compact=false});
+ final Map<String,dynamic> order;final bool compact;
+ @override State<OrderCard> createState()=>_OrderCardState();
+}
+class _OrderCardState extends State<OrderCard>{
+ bool busy=false;
+ String get status=>widget.order['status']?.toString()??'new';
+ String get orderRef=>(widget.order['order_number']??widget.order['id']?.toString().substring(0,8)??'').toString();
+ Future<void> callCustomer()async{
+  final phone=(widget.order['customer_phone']??widget.order['phone']??'').toString().trim();
+  if(phone.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Customer phone number is unavailable.')));return;}
+  if(!await launchUrl(Uri(scheme:'tel',path:phone))&&mounted){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Could not open the phone dialler.')));}
+ }
+ Future<void> pickupCode()async{
+  try{
+   final code=await db.rpc('vendor_get_order_pickup_code',params:{'p_order_id':widget.order['id']});
+   if(!mounted)return;
+   showDialog<void>(context:context,builder:(d)=>AlertDialog(backgroundColor:Colors.white,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),title:const Text('Rider pickup code'),content:Column(mainAxisSize:MainAxisSize.min,children:[const Text('Share this code with the assigned rider at handover.'),const SizedBox(height:16),Container(width:double.infinity,padding:const EdgeInsets.all(18),decoration:BoxDecoration(color:const Color(0xFFE8F7F0),borderRadius:BorderRadius.circular(16)),child:Text(code.toString(),textAlign:TextAlign.center,style:const TextStyle(color:darkGreen,fontSize:32,fontWeight:FontWeight.w900,letterSpacing:8))),const SizedBox(height:8),const Text('Keep this code private until handover.',style:TextStyle(fontSize:11,color:Colors.black54))]),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Close'))]));
+  }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Pickup code unavailable: $e')));}
+ }
+ Future<void> action(Future<void> Function() fn,String success)async{
+  if(busy)return;setState(()=>busy=true);
+  try{await fn();if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(success)));}
+  catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Action failed: $e')));}
+  finally{if(mounted)setState(()=>busy=false);}
+ }
+ @override Widget build(BuildContext context){
+  final order=widget.order;final state=context.watch<VendorState>();final items=order['items'] is List?order['items'] as List:[];
+  final created=DateTime.tryParse(order['created_at']?.toString()??'');final total=double.tryParse((order['total']??0).toString())??0;
+  final ready=['ready_for_pickup','ready_for_rider','rider_accepted','arrived_pickup','arrived_at_vendor','accepted'].contains(status);
+  final canChange=!['cancelled','delivered','picked_up','on_the_way','arrived_at_customer'].contains(status);
+  final statusColor=status=='new'?const Color(0xFFB7791F):status=='cancelled'?const Color(0xFFB42318):status=='delivered'||status=='picked_up'?green:darkGreen;
+  return Container(margin:EdgeInsets.only(bottom:widget.compact?10:12),padding:EdgeInsets.all(widget.compact?13:15),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(20),border:Border.all(color:status=='new'?const Color(0xFFB7E5CF):const Color(0xFFE7EEE9)),boxShadow:[BoxShadow(color:Colors.black.withOpacity(.025),blurRadius:12,offset:const Offset(0,4))]),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+   Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('#Z-'+orderRef,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:13,color:Color(0xFF17251F))),if(created!=null)Text(DateFormat('d MMM · h:mm a').format(created),style:const TextStyle(color:Color(0xFF87948C),fontSize:10))])),Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:6),decoration:BoxDecoration(color:statusColor.withOpacity(.09),borderRadius:BorderRadius.circular(20)),child:Text(status.replaceAll('_',' ').toUpperCase(),style:TextStyle(color:statusColor,fontSize:9,fontWeight:FontWeight.w800)))]),
+   const SizedBox(height:9),Row(children:[Expanded(child:Text(order['customer_name']?.toString()??'Customer',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:12,color:Color(0xFF17251F)))),InkWell(onTap:callCustomer,borderRadius:BorderRadius.circular(30),child:Container(width:32,height:32,decoration:const BoxDecoration(color:Color(0xFFE8F7F0),shape:BoxShape.circle),child:const Icon(Icons.call,color:darkGreen,size:16)))]),
+   if(items.isNotEmpty)...[
+    const SizedBox(height:9),
+    ...items.take(2).map((raw){final item=raw is Map?raw:{};final image=(item['image_url']??item['image']??'').toString();final qty=(item['quantity']??item['qty']??1).toString();final itemName=(item['name']??item['title']??'Item').toString();return Padding(padding:const EdgeInsets.only(bottom:6),child:Row(children:[ClipRRect(borderRadius:BorderRadius.circular(8),child:Container(width:36,height:36,color:const Color(0xFFF0F4F1),child:image.startsWith('http')?CachedNetworkImage(imageUrl:image,fit:BoxFit.cover,errorWidget:(_,__,___)=>const Icon(Icons.restaurant,color:green,size:17)):const Icon(Icons.restaurant,color:green,size:17))),const SizedBox(width:9),Expanded(child:Text(qty+' × '+itemName,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,color:Color(0xFF526158))))]));}),
+    if(items.length>2)Padding(padding:const EdgeInsets.only(left:45),child:Text('+'+(items.length-2).toString()+' more',style:const TextStyle(fontSize:10,color:green,fontWeight:FontWeight.w700)))
+   ],
+   if(order['delivery_address']!=null&&!widget.compact)Padding(padding:const EdgeInsets.only(top:7),child:Text(order['delivery_address'].toString(),maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Color(0xFF87948C),fontSize:10))),
+   const Divider(height:18,color:Color(0xFFEEF2EF)),
+   Row(children:[const Text('Total',style:TextStyle(fontSize:11,color:Color(0xFF718078))),const Spacer(),Text(naira.format(total),style:const TextStyle(fontSize:16,fontWeight:FontWeight.w900,color:green))]),
+   if(status=='new')Padding(padding:const EdgeInsets.only(top:10),child:Row(children:[Expanded(child:OutlinedButton(onPressed:busy||state.busyOrderIds.contains(order['id'].toString())?null:()=>action(()=>state.reject(order['id'].toString()),'Order rejected'),child:const Text('Reject'))),const SizedBox(width:8),Expanded(child:FilledButton(style:FilledButton.styleFrom(backgroundColor:green),onPressed:busy||state.busyOrderIds.contains(order['id'].toString())?null:()=>action(()=>state.accept(order['id'].toString()),'Order accepted'),child:busy?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Text('Accept')))]))
+   else if(status=='preparing')Padding(padding:const EdgeInsets.only(top:10),child:SizedBox(width:double.infinity,child:FilledButton(style:FilledButton.styleFrom(backgroundColor:green),onPressed:busy||state.busyOrderIds.contains(order['id'].toString())?null:()=>action(()=>state.ready(order['id'].toString()),'Order marked ready'),child:const Text('Mark Ready for Pickup')))),
+   if(ready)Padding(padding:const EdgeInsets.only(top:9),child:SizedBox(width:double.infinity,child:FilledButton.icon(style:FilledButton.styleFrom(backgroundColor:const Color(0xFFE8F7F0),foregroundColor:darkGreen),onPressed:pickupCode,icon:const Icon(Icons.qr_code_2),label:const Text('Show Pickup Code')))),
+   if(canChange)Align(alignment:Alignment.centerLeft,child:TextButton.icon(onPressed:()=>showMissingItems(context,order),style:TextButton.styleFrom(foregroundColor:const Color(0xFFD94841),padding:const EdgeInsets.symmetric(horizontal:2)),icon:const Icon(Icons.report_gmailerrorred_outlined,size:16),label:const Text('Item Missing / Replace',style:TextStyle(fontSize:11,fontWeight:FontWeight.w700))))
+  ]));
+ }
+}
 
 class MenuPage extends StatefulWidget{const MenuPage({super.key});@override State<MenuPage> createState()=>_MenuPageState();}
 class _MenuPageState extends State<MenuPage>{String query='';@override Widget build(BuildContext c){final s=c.watch<VendorState>();final items=s.menu.where((x)=>(x['name']??'').toString().toLowerCase().contains(query.toLowerCase())).toList();return Scaffold(appBar:AppBar(title:const Text('Menu'),backgroundColor:bg,actions:[IconButton(onPressed:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const FoodEditor())),icon:const Icon(Icons.add_circle,color:green,size:28))]),body:Column(children:[Padding(padding:const EdgeInsets.all(14),child:TextField(onChanged:(v)=>setState(()=>query=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Search food by name'))),Expanded(child:items.isEmpty?Empty(icon:Icons.restaurant_menu,text:query.isEmpty?'Add your first menu item.':'No food found for \'$query\'.'):RefreshIndicator(onRefresh:s.loadMenu,child:ListView(padding:const EdgeInsets.fromLTRB(14,0,14,14),children:items.map((x)=>FoodTile(item:x)).toList()))) ]));}}
