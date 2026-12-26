@@ -457,7 +457,76 @@ class FoodTile extends StatelessWidget{
 class FoodEditor extends StatefulWidget{const FoodEditor({super.key,this.item});final Map<String,dynamic>? item;@override State<FoodEditor> createState()=>_FoodEditorState();}
 class _FoodEditorState extends State<FoodEditor>{final name=TextEditingController(),desc=TextEditingController(),price=TextEditingController();String category='Main Dishes';XFile? photo;bool busy=false;@override void initState(){super.initState();final x=widget.item;if(x!=null){name.text=x['name']?.toString()??'';desc.text=x['description']?.toString()??'';price.text=x['price']?.toString()??'';category=x['category']?.toString()??category;}}@override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:Text(widget.item==null?'Add food':'Edit food'),backgroundColor:bg),body:ListView(padding:const EdgeInsets.all(18),children:[OutlinedButton.icon(onPressed:()async{final p=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:82);if(p!=null)setState(()=>photo=p);},icon:const Icon(Icons.photo),label:Text(photo==null?'Choose food photo':'Photo selected')),const SizedBox(height:12),TextField(controller:name,decoration:const InputDecoration(labelText:'Food name')),const SizedBox(height:12),TextField(controller:desc,decoration:const InputDecoration(labelText:'Description'),maxLines:3),const SizedBox(height:12),TextField(controller:price,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Price (₦)')),const SizedBox(height:12),DropdownButtonFormField(value:category,decoration:const InputDecoration(labelText:'Category'),items:['Main Dishes','Beans','Protein','Swallow','Soup','Soft Drink','Groceries'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(v)=>setState(()=>category=v??'Main Dishes')),const SizedBox(height:20),FilledButton(style:FilledButton.styleFrom(backgroundColor:green),onPressed:busy?null:()async{final p=double.tryParse(price.text);if(name.text.trim().isEmpty||p==null||p<=0){ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Enter a food name and valid price.')));return;}setState(()=>busy=true);try{await c.read<VendorState>().saveFood(id:widget.item?['id']?.toString(),name:name.text,category:category,desc:desc.text,price:p,photo:photo);if(c.mounted)Navigator.pop(c);}catch(e){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(e.toString())));}if(mounted)setState(()=>busy=false);},child:Text(busy?'Saving...':'Save food'))]));}
 
-class ProfilePage extends StatelessWidget{const ProfilePage({super.key});@override Widget build(BuildContext c){final s=c.watch<VendorState>();final v=s.store!;return Scaffold(appBar:AppBar(title:const Text('Profile'),backgroundColor:bg),body:ListView(padding:const EdgeInsets.all(18),children:[CircleAvatar(radius:38,backgroundColor:green,child:const Icon(Icons.store,size:34)),const SizedBox(height:12),Center(child:Text(v['store_name']?.toString()??'Store',style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold))),ListTile(leading:const Icon(Icons.account_balance_wallet,color:green),title:const Text('Wallet & payouts'),trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const WalletPage()))),ListTile(leading:const Icon(Icons.store_mall_directory,color:green),title:const Text('Store info, hours & bank details'),trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const SettingsPage()))),SwitchListTile(secondary:const Icon(Icons.notifications_active,color:green),title:const Text('New order sound'),subtitle:const Text('Ring and vibrate for 15 seconds for new orders'),value:s.soundEnabled,onChanged:s.setSoundEnabled),ListTile(leading:const Icon(Icons.support_agent,color:green),title:const Text('Support')),ListTile(leading:const Icon(Icons.logout,color:Colors.red),title:const Text('Sign out'),onTap:()=>db.auth.signOut())]));}}
+class ProfilePage extends StatefulWidget{
+ const ProfilePage({super.key});
+ @override State<ProfilePage> createState()=>_ProfilePageState();
+}
+class _ProfilePageState extends State<ProfilePage>{
+ late final name=TextEditingController(text:context.read<VendorState>().store?['store_name']?.toString()??'');
+ late final address=TextEditingController(text:context.read<VendorState>().store?['address']?.toString()??'');
+ late final phone=TextEditingController(text:context.read<VendorState>().store?['phone']?.toString()??'');
+ late final open=TextEditingController(text:context.read<VendorState>().store?['open_time']?.toString()??'08:00');
+ late final close=TextEditingController(text:context.read<VendorState>().store?['close_time']?.toString()??'22:00');
+ late final bank=TextEditingController(text:context.read<VendorState>().store?['bank_name']?.toString()??'');
+ late final account=TextEditingController(text:context.read<VendorState>().store?['account_number']?.toString()??'');
+ late final holder=TextEditingController(text:context.read<VendorState>().store?['account_name']?.toString()??'');
+ bool saving=false;
+ @override void dispose(){for(final field in [name,address,phone,open,close,bank,account,holder]){field.dispose();}super.dispose();}
+ Future<void> save()async{
+  final state=context.read<VendorState>();
+  if(name.text.trim().isEmpty||address.text.trim().isEmpty||phone.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Enter your store name, address and phone number.')));return;}
+  setState(()=>saving=true);
+  try{
+   await state.saveSettings({'store_name':name.text.trim(),'address':address.text.trim(),'phone':phone.text.trim(),'open_time':open.text.trim(),'close_time':close.text.trim(),'bank_name':bank.text.trim(),'account_number':account.text.trim(),'account_name':holder.text.trim()});
+   if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Store information saved.')));
+  }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Could not save store information: $e')));}
+  finally{if(mounted)setState(()=>saving=false);}
+ }
+ Future<void> withdraw(VendorState state)async{
+  final store=state.store??{};
+  if((store['bank_name']??'').toString().trim().isEmpty||(store['account_number']??'').toString().trim().isEmpty||(store['account_name']??'').toString().trim().isEmpty){
+   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Add and save your bank details before requesting a withdrawal.')));return;
+  }
+  showDialog<void>(context:context,builder:(_)=>const PayoutDialog());
+ }
+ @override Widget build(BuildContext context){
+  final state=context.watch<VendorState>();final store=state.store!;final balance=double.tryParse(state.wallet?['available_balance']?.toString()??'0')??0;
+  return Scaffold(appBar:AppBar(title:const Text('Profile',style:TextStyle(fontWeight:FontWeight.w800))),body:RefreshIndicator(onRefresh:state.load,child:ListView(padding:const EdgeInsets.fromLTRB(16,8,16,24),children:[
+   Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF087B56),Color(0xFF0E9F6E),Color(0xFF22B77F)]),borderRadius:BorderRadius.circular(24),boxShadow:[BoxShadow(color:green.withOpacity(.16),blurRadius:20,offset:const Offset(0,8))]),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    Text('AVAILABLE WALLET BALANCE',style:TextStyle(color:Colors.white.withOpacity(.8),fontSize:10,fontWeight:FontWeight.w800,letterSpacing:1)),
+    const SizedBox(height:7),Text(naira.format(balance),style:const TextStyle(color:Colors.white,fontSize:31,fontWeight:FontWeight.w900)),
+    const SizedBox(height:3),Text('Total earned '+naira.format(state.wallet?['total_earned']??0),style:TextStyle(color:Colors.white.withOpacity(.8),fontSize:11)),
+    const SizedBox(height:16),Row(children:[
+     Expanded(child:FilledButton.icon(style:FilledButton.styleFrom(backgroundColor:Colors.white,foregroundColor:darkGreen),onPressed:()=>withdraw(state),icon:const Icon(Icons.account_balance_wallet_outlined),label:const Text('Withdraw',style:TextStyle(fontWeight:FontWeight.w800)))),
+     const SizedBox(width:9),Expanded(child:OutlinedButton.icon(style:OutlinedButton.styleFrom(foregroundColor:Colors.white,side:BorderSide(color:Colors.white.withOpacity(.65))),onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const WalletPage())),icon:const Icon(Icons.history),label:const Text('Payout History')))
+    ])
+   ])),
+   const SizedBox(height:20),
+   Row(children:[const Expanded(child:Text('Store Information',style:TextStyle(fontSize:17,fontWeight:FontWeight.w800))),Container(padding:const EdgeInsets.symmetric(horizontal:9,vertical:5),decoration:BoxDecoration(color:const Color(0xFFE8F7F0),borderRadius:BorderRadius.circular(20)),child:Text(store['store_type']?.toString()??'Store',style:const TextStyle(color:darkGreen,fontSize:10,fontWeight:FontWeight.w700)))]),
+   const SizedBox(height:11),
+   Container(padding:const EdgeInsets.all(15),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(21),border:Border.all(color:const Color(0xFFE7EEE9))),child:Column(children:[
+    profileField(name,'Store name',Icons.storefront),const SizedBox(height:10),
+    profileField(address,'Store address',Icons.location_on_outlined,maxLines:2),const SizedBox(height:10),
+    profileField(phone,'Store phone',Icons.phone,keyboard:TextInputType.phone),const SizedBox(height:10),
+    Row(children:[Expanded(child:profileField(open,'Opening time',Icons.schedule)),const SizedBox(width:9),Expanded(child:profileField(close,'Closing time',Icons.schedule))]),
+    const Divider(height:25,color:Color(0xFFE7EEE9)),
+    const Align(alignment:Alignment.centerLeft,child:Text('Payout bank details',style:TextStyle(fontSize:12,fontWeight:FontWeight.w800,color:Color(0xFF526158)))),
+    const SizedBox(height:10),profileField(bank,'Bank name',Icons.account_balance),const SizedBox(height:10),
+    profileField(account,'Account number',Icons.numbers,keyboard:TextInputType.number),const SizedBox(height:10),
+    profileField(holder,'Account name',Icons.person_outline),const SizedBox(height:14),
+    SizedBox(width:double.infinity,child:FilledButton(style:FilledButton.styleFrom(backgroundColor:green,minimumSize:const Size.fromHeight(48),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14))),onPressed:saving?null:save,child:saving?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Text('Save Store Information',style:TextStyle(fontWeight:FontWeight.w800))))
+   ])),
+   const SizedBox(height:18),const Text('Business',style:TextStyle(fontSize:15,fontWeight:FontWeight.w800)),const SizedBox(height:6),
+   profileAction(context,Icons.insights_outlined,'Performance','Sales and order performance',()=>showModalBottomSheet<void>(context:context,shape:const RoundedRectangleBorder(borderRadius:BorderRadius.vertical(top:Radius.circular(24))),builder:(_)=>Padding(padding:const EdgeInsets.all(22),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Store performance',style:TextStyle(fontSize:18,fontWeight:FontWeight.w800)),const SizedBox(height:14),Text('Total orders: '+state.orders.length.toString()),Text('Lifetime earnings: '+naira.format(state.wallet?['total_earned']??0)),Text('Store rating: '+(store['rating']??'Not rated yet').toString()),const SizedBox(height:18)])))),
+   profileAction(context,Icons.receipt_long_outlined,'Payout History','Wallet transactions and withdrawals',()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const WalletPage()))),
+   profileAction(context,Icons.notifications_none,'Order notifications',state.soundEnabled?'Sound and vibration are on':'Sound and vibration are off',()=>showDialog<void>(context:context,builder:(d)=>AlertDialog(title:const Text('New order alerts'),content:SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Sound and vibration'),value:state.soundEnabled,onChanged:(v){state.setSoundEnabled(v);Navigator.pop(d);}),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Close'))]))),
+   profileAction(context,Icons.logout,'Sign out','Sign out of this vendor account',()=>db.auth.signOut(),danger:true)
+  ])));
+ }
+ Widget profileField(TextEditingController controller,String label,IconData icon,{TextInputType keyboard=TextInputType.text,int maxLines=1})=>TextField(controller:controller,keyboardType:keyboard,maxLines:maxLines,style:const TextStyle(fontSize:12,color:Color(0xFF17251F)),decoration:InputDecoration(prefixIcon:Icon(icon,color:green,size:18),labelText:label,isDense:true,contentPadding:const EdgeInsets.symmetric(horizontal:12,vertical:13)));
+ Widget profileAction(BuildContext context,IconData icon,String title,String subtitle,VoidCallback onTap,{bool danger=false})=>ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:4),leading:Container(width:38,height:38,decoration:BoxDecoration(color:danger?const Color(0xFFFFF0EF):const Color(0xFFE8F7F0),borderRadius:BorderRadius.circular(12)),child:Icon(icon,color:danger?const Color(0xFFB42318):green,size:19)),title:Text(title,style:TextStyle(fontSize:12,fontWeight:FontWeight.w700,color:danger?const Color(0xFFB42318):const Color(0xFF17251F))),subtitle:Text(subtitle,style:const TextStyle(fontSize:10,color:Color(0xFF87948C))),trailing:const Icon(Icons.chevron_right,color:Color(0xFF87948C)),onTap:onTap);
+}
+
 class SettingsPage extends StatefulWidget{const SettingsPage({super.key});@override State<SettingsPage> createState()=>_SettingsPageState();}
 class _SettingsPageState extends State<SettingsPage>{late final s=context.read<VendorState>();late final address=TextEditingController(text:s.store?['address']?.toString()??'');late final phone=TextEditingController(text:s.store?['phone']?.toString()??'');late final open=TextEditingController(text:s.store?['open_time']?.toString()??'09:00');late final close=TextEditingController(text:s.store?['close_time']?.toString()??'22:00');late final bank=TextEditingController(text:s.store?['bank_name']?.toString()??'');late final acct=TextEditingController(text:s.store?['account_number']?.toString()??'');late final holder=TextEditingController(text:s.store?['account_name']?.toString()??'');@override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Store settings'),backgroundColor:bg),body:ListView(padding:const EdgeInsets.all(18),children:[for(final pair in [[address,'Address'],[phone,'Phone'],[open,'Opening time'],[close,'Closing time'],[bank,'Bank name'],[acct,'Account number'],[holder,'Account name']])... [TextField(controller:pair[0] as TextEditingController,decoration:InputDecoration(labelText:pair[1] as String)),const SizedBox(height:12)],FilledButton(style:FilledButton.styleFrom(backgroundColor:green),onPressed:()async{await s.saveSettings({'address':address.text,'phone':phone.text,'open_time':open.text,'close_time':close.text,'bank_name':bank.text,'account_number':acct.text,'account_name':holder.text});if(c.mounted)Navigator.pop(c);},child:const Text('Save changes'))]));}
 
