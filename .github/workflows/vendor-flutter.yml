@@ -1,6 +1,11 @@
 name: Zenzora Vendor Flutter APK
 on:
   push:
+    branches: [flutter-vendor, feature/flutter-vendor-premium-ui]
+    paths:
+      - "vendor_flutter/**"
+      - ".github/workflows/vendor-flutter.yml"
+  pull_request:
     branches: [flutter-vendor]
     paths:
       - "vendor_flutter/**"
