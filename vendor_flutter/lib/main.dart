@@ -341,7 +341,7 @@ Future<void> showMissingItems(BuildContext context,Map<String,dynamic> order) as
      CheckboxListTile(contentPadding:EdgeInsets.zero,dense:true,value:selected.contains(id),activeColor:green,title:Text((item['name']??item['item_name']??'Item').toString(),style:const TextStyle(fontWeight:FontWeight.w700)),subtitle:Text('Quantity: '+qty,style:const TextStyle(fontSize:11,color:Colors.black54)),onChanged:(v)=>setDialogState((){if(v==true){selected.add(id);}else{selected.remove(id);replacements.remove(id);}})),
      if(selected.contains(id))Padding(padding:const EdgeInsets.only(left:12,bottom:10),child:DropdownButtonFormField<String>(value:replacements[id],decoration:const InputDecoration(labelText:'Replacement (optional)',isDense:true),items:matching.map((m)=>DropdownMenuItem(value:m['id'].toString(),child:Text(m['name'].toString(),overflow:TextOverflow.ellipsis))).toList(),onChanged:(v)=>setDialogState((){if(v==null){replacements.remove(id);}else{replacements[id]=v;}}),hint:Text(matching.isEmpty?'No same-price replacement':'Choose replacement or refund'))),
      const Divider(height:1,color:Color(0xFFE7EEE9))
-    ];
+    ]);
    }),
    const SizedBox(height:12),
    DropdownButtonFormField<String>(value:reason,decoration:const InputDecoration(labelText:'Reason',isDense:true),items:const [DropdownMenuItem(value:'Out of stock',child:Text('Out of stock')),DropdownMenuItem(value:'Supplier unavailable',child:Text('Supplier unavailable')),DropdownMenuItem(value:'Quality issue',child:Text('Quality issue'))],onChanged:(v)=>setDialogState(()=>reason=v??'Out of stock'))
