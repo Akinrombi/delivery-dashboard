@@ -81,7 +81,7 @@
       '<div class="zz-customer-row"><strong>' + escape(customer) + '</strong>' + call + '</div>' +
       '<div class="zz-items-preview">' + preview + '</div>' +
       '<div class="zz-order-total-row"><span>Total</span><strong>' + escape(money(total)) + '</strong></div>' +
-      pickupButton(order) + '<div id="pickup-code-' + escape(order.id) + '" class="zz-pickup-code-host"></div>' +
+      (includeActions ? '' : pickupButton(order)) + '<div id="pickup-code-' + escape(order.id) + '" class="zz-pickup-code-host"></div>' +
       actions + '</article>';
   }
   function bindPickupButtons(root) {
@@ -312,6 +312,8 @@
     }
     refreshHero();
     renderRecentOrders();
+    if (typeof window.renderMenu === "function") window.renderMenu();
+    if (typeof window.renderOrders === "function") window.renderOrders();
     updateOrderCounts();
     refreshProfile();
     bindPickupButtons(document);
