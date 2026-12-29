@@ -1,13 +1,13 @@
 # ZENZORA Google Play readiness
 
-**Audit date:** 1 December 2026  
+**Audit date:** 29 December 2026  
 **Status:** Preparation in progress — no app has been submitted to Google Play and no approval is claimed.
 
 ## App inventory
 
 | Service | Current implementation | Play Store status |
 |---|---|---|
-| Customer | React/Vite web app; PWA manifest and offline shell are deployed | No native Android project or signed AAB yet |
+| Customer | Flutter application in `Akinrombi/Zenzora-Customer-App-V2`; Render also hosts the customer web experience | Android CI generates the native project and passes Flutter analysis/tests, but the latest release APK job failed during Android Lint analysis in the `firebase_core` dependency. No verified signed release AAB yet. |
 | Rider & Driver | Partner web app/PWA plus Android WebView wrapper | Android wrapper targets API 36 and builds successfully as a debug APK; no signed release AAB yet |
 | Vendor | Vendor web dashboard/PWA | No verified native Android release project/AAB yet; repository contains an Android source-inspection ZIP that still needs source extraction and review |
 | Admin | Secure web dashboard | Internal web tool; no Android app currently planned |
@@ -25,8 +25,15 @@
 - Rider Android wrapper now targets API 36, shows a location disclosure before requesting while-in-use location, limits WebView geolocation to the trusted partner host, and supports the system file picker for identity/vehicle document uploads.
 - Rider Android CI build passed. The current build is a debug preview only because no upload keystore is configured.
 - Eight privileged database functions that were executable by anonymous users had PUBLIC/anon execution revoked. Signed-in permissions required by the app were retained.
-- Supabase security scan returned no critical findings. Remaining warnings include 61 authenticated-executable SECURITY DEFINER functions; an initial scan found recognizable user/admin authorization checks, but each function still needs full manual review.
-- Leaked-password protection is disabled on the Supabase Free plan; Supabase documents this feature as Pro and above.
+- Supabase security scan returned no critical findings in the previous documented scan. The latest connected advisor check on 29 December 2026 reports warnings for 85 authenticated-executable SECURITY DEFINER functions, 20 RLS initialization-plan findings, 41 multiple-permissive-policy findings, one public-schema extension, and disabled leaked-password protection. These are review findings, not proof that every function is exploitable; function authorization must be inspected individually.
+- Leaked-password protection is disabled on the Supabase Free plan; confirm current plan eligibility and settings in Supabase before treating this as a release control.
+
+## Customer Flutter build evidence
+
+- Primary source repository: https://github.com/Akinrombi/Zenzora-Customer-App-V2
+- The repository contains a separate `maintenance/pin-flutter-3.50.4-api36-ci` branch for SDK/API-level maintenance.
+- The latest checked permission-minimisation pull request (#7) passed Flutter analysis and Dart tests, but the Android release APK step failed in `firebase_core:lintVitalAnalyzeRelease` with an Android Lint internal `NoSuchMethodError` while analysing `FlutterFirebaseCorePlugin.kt`. The AAB step was skipped as a result.
+- Do not describe the customer Android release build as passed until the Gradle/Android Lint toolchain issue is resolved and both APK/AAB outputs are verified.
 
 ## Privacy and account deletion
 
@@ -40,11 +47,11 @@ The request form and admin queue have been deployed, but a real end-to-end submi
 
 ## Android release blockers
 
-1. Customer app: create and test a proper Android package (prefer a Trusted Web Activity/PWA-based implementation rather than a bare WebView wrapper), then produce a signed AAB.
+1. Customer app: resolve the Android Lint/Gradle toolchain failure in the release build, verify the APK and signed AAB, and test login/app lifecycle on real Android devices.
 2. Vendor app: extract and inspect the Android source ZIP, then establish a reproducible Android build and signed AAB.
 3. Rider/Driver app: configure the upload keystore secrets and produce a signed release AAB. Existing package ID ng.quickeats.rider was retained to avoid breaking a possible existing Play listing; verify it against Play Console before first upload.
 4. Rider location: current wrapper requests while-in-use location only. If continuous GPS while the app is backgrounded is a required feature, implement and test a compliant native foreground location service and the related Play Console declaration before requesting background location.
-5. Test all flows on real Android devices: sign-in/Google sign-in, file uploads, location permission denied/granted, active jobs, payments, account deletion and app lifecycle.
+5. Test all flows on real Android devices: sign-in, file uploads, location permission denied/granted, active jobs, payments, account deletion and app lifecycle.
 6. Complete Play Console store listing, app access instructions, content rating, Data Safety declarations, privacy-policy URL, account-deletion URL, app signing and release tracks.
 
 ## Information still needed from the owner
@@ -56,6 +63,6 @@ The request form and admin queue have been deployed, but a real end-to-end submi
 
 ## Google Play policy notes
 
-- New apps and updates must target the current required Android API level; this Rider wrapper is set to API 36.
-- Apps that allow account creation need both in-app and external account-deletion request paths.
+- From 31 August 2026, new apps and updates must target Android 16 (API 36) or higher for standard Android apps.
+- Apps that allow account creation need in-app account deletion initiation; provide the external web deletion route as an additional path, not a replacement.
 - New personal developer accounts created after 13 November 2023 must complete the required closed test with at least 12 opted-in testers continuously for 14 days before applying for production access. Organisation accounts are not subject to that specific personal-account testing rule.
